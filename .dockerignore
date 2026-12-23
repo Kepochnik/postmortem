@@ -3,6 +3,7 @@ web/dist
 .vercel
 .git
 .github
+deploy
 .env
 .env*.local
 data

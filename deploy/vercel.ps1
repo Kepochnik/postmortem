@@ -19,7 +19,8 @@ Set-Location $root
 # Node from ..\tools\node-*, for a computer where it is unpacked next to the project and not installed.
 $node = Get-ChildItem (Join-Path $root '..\tools') -Directory -Filter 'node-*' -ErrorAction SilentlyContinue | Select-Object -Last 1
 if ($node) { $env:Path = "$($node.FullName);" + $env:Path }
-$vercel = Join-Path $root 'node_modules\.bin\vercel.cmd'
+# Vercel's program lives in this folder, apart from the site's own packages.
+$vercel = Join-Path $PSScriptRoot 'node_modules\.bin\vercel.cmd'
 
 function Stop-Deploy([string]$Why) {
   Write-Host $Why -ForegroundColor Red
@@ -30,9 +31,12 @@ function Invoke-Vercel {
   if ($LASTEXITCODE) { Stop-Deploy "vercel $($args -join ' ') failed: nothing more was done." }
 }
 
-if (-not (Test-Path $vercel)) {
-  npm install
-  if ($LASTEXITCODE) { Stop-Deploy 'npm install failed.' }
+foreach ($dir in $root, $PSScriptRoot) {
+  if (Test-Path (Join-Path $dir 'node_modules')) { continue }
+  Set-Location $dir
+  npm ci
+  if ($LASTEXITCODE) { Stop-Deploy "npm ci failed in $dir." }
+  Set-Location $root
 }
 
 # 1. Signed in? --non-interactive, or a signed-out CLI offers a temporary deployment instead of answering.
@@ -71,5 +75,5 @@ try {
   Write-Host "Published: $Site (health check $($r.StatusCode))" -ForegroundColor Green
 } catch {
   Write-Host "Uploaded, but $Site/healthz does not answer: $($_.Exception.Message)" -ForegroundColor Yellow
-  Write-Host "See which address the project got: node_modules\.bin\vercel project inspect $Project"
+  Write-Host "See which address the project got: deploy\node_modules\.bin\vercel project inspect $Project"
 }

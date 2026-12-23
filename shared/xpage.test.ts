@@ -31,3 +31,16 @@ test('collector payload becomes a recap', () => {
   assert.equal(d.user.avatar, 'https://pbs.twimg.com/profile_images/1/a_400x400.jpg');
   assert.equal(buildRecap(d).views, 1500);
 });
+
+test('a file made up to look like the bookmark\'s brings no code in the handle and no strange pictures', () => {
+  const bad = '<img src=x onerror=alert(1)>';
+  const p = { pm: 'data', v: 1, year: 2026, handle: bad, partial: false,
+    user: { legacy: { screen_name: bad, name: 'Me', profile_image_url_https: 'https://example.com/a.jpg' } },
+    tweets: [row('1', {}, { user: undefined })], faces: { bob: 'https://example.com/b.jpg', [bad]: 'https://pbs.twimg.com/c.jpg' } };
+  const d = datasetFromPage(p as any, 2026);
+  assert.match(d.user.handle, /^[A-Za-z0-9_]{1,15}$/);
+  assert.equal(d.user.avatar, '');
+  assert.deepEqual(d.faces, {});
+  // with nothing left of it, the name the bookmark read off the page stands in
+  assert.equal(datasetFromPage({ ...p, handle: 'me', user: { legacy: { screen_name: '<>' } } } as any, 2026).user.handle, 'me');
+});

@@ -9,6 +9,7 @@ import { Resvg, initWasm } from '@resvg/resvg-wasm';
 import type { Challenge } from '../shared/challenge.ts';
 import { num } from '../shared/stats.ts';
 import type { Tool, ToolId } from '../shared/tools.ts';
+import { X_PICTURES, pictureAt } from './picture.ts';
 
 // Files the pictures need: copied next to the Vercel function by scripts/build-vercel.ts, read from
 // node_modules everywhere else.
@@ -128,15 +129,10 @@ export function toolCard(t: Tool, year: number, host: string): Promise<Buffer> {
 
 // Profile pictures arrive as X image addresses; the bigger size reads better at 190 px.
 async function picture(url: string): Promise<string> {
-  if (!/^https:\/\/[a-z0-9.-]+\.twimg\.com\//i.test(url)) return '';
   const big = url.replace(/_(normal|bigger|mini|200x200)(\.\w+)$/i, '_400x400$2');
   for (const u of big === url ? [url] : [big, url]) {
-    const r = await fetch(u, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-    const type = r?.headers.get('content-type') || '';
-    if (!r?.ok || !/^image\/(jpeg|png|webp)$/.test(type)) continue;
-    const b = Buffer.from(await r.arrayBuffer());
-    if (b.length > 2_000_000) continue;
-    return `data:${type};base64,${b.toString('base64')}`;
+    const p = await pictureAt(u, X_PICTURES, 2_000_000, 5000);
+    if (p && /^image\/(jpeg|png|webp)$/.test(p.type)) return `data:${p.type};base64,${p.body.toString('base64')}`;
   }
   return '';
 }

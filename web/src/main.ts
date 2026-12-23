@@ -1333,7 +1333,7 @@ function wallSection(opened: number, wall: WallItem[]) {
     wall
       .map(
         (w) => `<a class="wtile" href="/${h(w.handle)}" data-nav>
-          <span class="wph"><img loading="lazy" alt="" src="/api/avatar/${h(w.handle.toLowerCase())}" onerror="this.remove()" /></span>
+          <span class="wph"><img loading="lazy" alt="" src="/api/avatar/${h(w.handle.toLowerCase())}" data-face /></span>
           <b>@${h(w.handle)}</b><i>${h(w.title)}</i><em>${num(w.posts)} posts</em></a>`,
       )
       .join('') + `<a class="wtile wnext" href="#free"><span class="wph"></span><b>@you</b><i>Undiagnosed</i><em>get yours above</em></a>`;
@@ -1443,6 +1443,16 @@ async function heroCards(handle?: string) {
   };
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(drift);
 }
+// A face that does not load leaves the letter under it to be seen. The pages may hold no code of their own
+// (HEADERS in server/app.ts), so it is done from here; an image's error does not bubble, hence the capture.
+document.addEventListener(
+  'error',
+  (e) => {
+    if (e.target instanceof HTMLImageElement && e.target.dataset.face !== undefined) e.target.remove();
+  },
+  true,
+);
+
 document.addEventListener('click', (e) => {
   const a = (e.target as HTMLElement).closest('a[data-nav]') as HTMLAnchorElement | null;
   if (!a || e.metaKey || e.ctrlKey) return;

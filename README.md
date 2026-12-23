@@ -32,6 +32,8 @@ npm ci
 npm run verify
 ```
 
+**Your browser holds the pages to it.** Each comes with a Content-Security-Policy, which you can read in the headers of the answer: only the site's own script may run, it may talk to this site and unavatar.io, profile pictures may load from X's image hosts, and the browser refuses the rest. The comparison above covers that rule too.
+
 **The bookmark** is [one file](web/src/collector.js), and the site shows the same text at [/bookmark.js](https://xpostmortem.vercel.app/bookmark.js). It scrolls your Replies tab and keeps the posts X sends to the page. It does not post, like or follow, it never sees your password, and it hands the posts only to the report tab it opens or to a file it saves for you.
 
 **The server** cannot be compared from outside, but you can watch what is sent to it: open the developer tools of your browser, pick the Network panel and make a report. What happens to each of those requests is in [server/app.ts](server/app.ts).
@@ -104,7 +106,7 @@ On Vercel, from Windows:
 powershell -ExecutionPolicy Bypass -File deploy\vercel.ps1
 ```
 
-The first run signs in through your browser and creates the project. Every run tests the code, builds it with `scripts/build-vercel.ts` and uploads the result; for another address add `-Site https://… -Project …`. Pages, scripts and the example report are plain files on Vercel's CDN, and one function (`server/vercel.ts`) answers the rest.
+The first run brings Vercel's program into `deploy/`, signs in through your browser and creates the project. Every run tests the code, builds it with `scripts/build-vercel.ts` and uploads the result; for another address add `-Site https://… -Project …`. Pages, scripts and the example report are plain files on Vercel's CDN, and one function (`server/vercel.ts`) answers the rest.
 
 Anywhere else that runs Docker:
 

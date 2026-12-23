@@ -1,0 +1,8 @@
+{
+  "name": "postmortem-deploy",
+  "private": true,
+  "description": "Vercel's own program, which deploy/vercel.ps1 uploads the site with. It is kept apart from the site, so running or checking the site does not bring it along.",
+  "dependencies": {
+    "vercel": "69.8.0"
+  }
+}

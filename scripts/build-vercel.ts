@@ -106,11 +106,7 @@ for (const h of showcase) {
 const config = {
   version: 3,
   routes: [
-    {
-      src: '/(.*)',
-      headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" },
-      continue: true,
-    },
+    { src: '/(.*)', headers: app.HEADERS, continue: true },
     { src: '/assets/(.*)', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '/bookmark\\.js', headers: { 'content-type': 'text/plain; charset=utf-8' }, continue: true },
     { src: '/api/config', dest: '/api/config.json' },

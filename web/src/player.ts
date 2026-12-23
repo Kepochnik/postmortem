@@ -168,8 +168,9 @@ export class Player {
     const side = el(
       'aside',
       'ptoc',
-      `<p class="pt-hand">Postmortem ${r.year}</p><h2 style="--n:${r.user.handle.length + 1}">@${r.user.handle}</h2><p class="pt-sub">The year on X, in ${this.cards.length} cards</p><ol></ol><p class="pt-keys">Space to pause, arrows to turn the cards</p>${makerHtml(cfg.promo)}`,
+      `<p class="pt-hand">Postmortem ${r.year}</p><h2 style="--n:${r.user.handle.length + 1}"></h2><p class="pt-sub">The year on X, in ${this.cards.length} cards</p><ol></ol><p class="pt-keys">Space to pause, arrows to turn the cards</p>${makerHtml(cfg.promo)}`,
     );
+    side.querySelector('h2')!.textContent = '@' + r.user.handle;
     const ol = side.querySelector('ol')!;
     this.cards.forEach((card, n) => {
       const li = el('li', '', `<button><i>${String(n + 1).padStart(2, '0')}</i><span></span></button>`);

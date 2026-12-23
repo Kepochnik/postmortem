@@ -130,8 +130,12 @@ export function mapPageTweet(row: PagePayload['tweets'][number], self: string): 
   };
 }
 
+// A handle holds letters, digits and underscores. Anything else in its place is somebody's file made up to
+// look like the bookmark's, and stays out.
+const plain = (s: unknown) => String(s ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 15);
+
 export function datasetFromPage(p: PagePayload, year: number): Dataset {
-  const handle = p.handle.replace(/[^A-Za-z0-9_]/g, '').slice(0, 15) || 'you';
+  const handle = plain(p.handle) || 'you';
   const from = Date.UTC(year, 0, 1) - 14 * 3600_000;
   const to = Date.UTC(year + 1, 0, 1) + 14 * 3600_000;
   const seen = new Set<string>();
@@ -149,7 +153,7 @@ export function datasetFromPage(p: PagePayload, year: number): Dataset {
   const pic = String(L.profile_image_url_https || p.user?.avatar?.image_url || p.user?.pic || '');
   const joined = Number(C.created_at_ms) || Date.parse(L.created_at || C.created_at || '');
   const user: XUser = {
-    handle: String(L.screen_name || C.screen_name || handle),
+    handle: plain(L.screen_name || C.screen_name) || handle,
     name: String(L.name || C.name || handle),
     bio: String(L.description ?? pick(R, ['description'], 'string') ?? ''),
     avatar: /^https:\/\/[a-z0-9.-]+\.twimg\.com\//i.test(pic) ? pic.replace(/_(normal|bigger|x96|200x200)\./, '_400x400.') : '',

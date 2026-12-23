@@ -14,6 +14,7 @@ import { TOOLS, toolOf, toolTitle } from '../shared/tools.ts';
 import { buildRecap, num } from '../shared/stats.ts';
 import { demoDataset } from '../shared/demo.ts';
 import { reminderIcs } from '../shared/remind.ts';
+import { type Picture, pictureAt } from './picture.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // In the Vercel bundle the data and the page template sit next to the function file.
@@ -55,6 +56,27 @@ const wallets = (
 // bookmark) and those stay in their browser. DEMO=1 serves made-up accounts for layout checks.
 export const demo = env.DEMO === '1';
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+
+// Sent with every answer. The last one tells the browser what may happen on a page: only this site's own
+// script runs, so code hidden in a post or in a file someone was given stays text, and the page can ask
+// nobody but this site and unavatar.io. The pictures of people come from X's image hosts.
+// (scripts/verify-live.ts checks that the live site sends the same.)
+export const HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'content-security-policy': [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
+    "img-src 'self' data: blob: https://*.twimg.com",
+    "connect-src 'self' https://unavatar.io",
+    "form-action 'self'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join('; '),
+};
 
 // ---------- cache ----------
 interface Entry {
@@ -312,9 +334,12 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: 
 
 // Files the Vercel build writes into the site (scripts/build-vercel.ts), made on the fly when the site
 // runs as a plain server.
+// (Kept by address as well: without PUBLIC_URL the address is the one a request names, and one visitor's
+// must not end up in the bookmark another one reads.)
 const made = new Map<string, { type: string; body: Buffer | string }>();
 async function madeFile(pathname: string, origin: string): Promise<{ type: string; body: Buffer | string } | null> {
-  const hit = made.get(pathname);
+  const key = `${origin} ${pathname}`;
+  const hit = made.get(key);
   if (hit) return hit;
   let out: { type: string; body: Buffer | string } | null = null;
   const tool = TOOLS.find((t) => pathname === `/og/tools/${t.id}.png`);
@@ -324,7 +349,8 @@ async function madeFile(pathname: string, origin: string): Promise<{ type: strin
   else if (pathname === '/bookmark.js') out = { type: MIME['.txt'], body: await bookmarkSource(origin) };
   else if (pathname === '/robots.txt') out = { type: MIME['.txt'], body: robots() };
   if (!out?.body.length) return null;
-  made.set(pathname, out);
+  if (made.size > 100) made.delete(made.keys().next().value!);
+  made.set(key, out);
   return out;
 }
 
@@ -338,22 +364,19 @@ export async function bookmarkSource(origin: string): Promise<string> {
 export const robots = () => `User-agent: *\nAllow: /\nDisallow: /api/\n`;
 
 // ---------- avatar proxy (keeps the canvas exportable) ----------
-const avatars = new Map<string, { type: string; body: Buffer }>();
-export async function avatarOf(h: string): Promise<{ type: string; body: Buffer } | null> {
+const avatars = new Map<string, Picture>();
+const SHOWN = /(\.twimg\.com|^unavatar\.io)$/; // the made-up accounts of DEMO=1 take theirs from unavatar.io
+export async function avatarOf(h: string): Promise<Picture | null> {
   const e = await loadEntry(h);
   const url = e?.data.user.avatar;
   if (!url) return null;
-  let a = avatars.get(url);
-  if (!a) {
-    const u = new URL(url);
-    if (u.protocol !== 'https:' || !(u.hostname.endsWith('.twimg.com') || u.hostname === 'unavatar.io')) return null;
-    const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
-    if (!r.ok) return null;
-    a = { type: r.headers.get('content-type') || 'image/jpeg', body: Buffer.from(await r.arrayBuffer()) };
-    if (avatars.size > 300) avatars.delete(avatars.keys().next().value!);
-    avatars.set(url, a);
-  }
-  return a;
+  const hit = avatars.get(url);
+  if (hit) return hit;
+  const pic = await pictureAt(url, SHOWN);
+  if (!pic) return null;
+  if (avatars.size > 300) avatars.delete(avatars.keys().next().value!);
+  avatars.set(url, pic);
+  return pic;
 }
 async function avatar(res: ServerResponse, h: string) {
   const a = await avatarOf(h);
@@ -364,18 +387,12 @@ async function avatar(res: ServerResponse, h: string) {
 
 // A profile picture by address, for reports built in the visitor's browser. X image hosts only.
 const imageAsks = new Map<string, number[]>();
-async function image(req: IncomingMessage, res: ServerResponse, raw: string) {
-  if (!URL.canParse(raw)) return json(res, 404, { error: 'no image' });
-  const u = new URL(raw);
-  if (u.protocol !== 'https:' || !u.hostname.endsWith('.twimg.com')) return json(res, 404, { error: 'no image' });
+async function image(req: IncomingMessage, res: ServerResponse, address: string) {
   if (!within(imageAsks, ipOf(req), 120)) return json(res, 429, { error: 'limit' });
-  const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
-  const type = r.headers.get('content-type') || '';
-  if (!r.ok || !type.startsWith('image/') || Number(r.headers.get('content-length') || 0) > 5_000_000) return json(res, 404, { error: 'no image' });
-  const body = Buffer.from(await r.arrayBuffer());
-  if (body.length > 5_000_000) return json(res, 404, { error: 'no image' });
-  res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=86400' });
-  res.end(body);
+  const pic = await pictureAt(address);
+  if (!pic) return json(res, 404, { error: 'no image' });
+  res.writeHead(200, { 'content-type': pic.type, 'cache-control': 'public, max-age=86400' });
+  res.end(pic.body);
 }
 
 // ---------- pictures for the circle ----------
@@ -629,10 +646,7 @@ async function recap(req: IncomingMessage, res: ServerResponse, raw: string, url
 export async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
     await init();
-    res.setHeader('x-content-type-options', 'nosniff');
-    res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
-    res.setHeader('x-frame-options', 'DENY');
-    res.setHeader('content-security-policy', "frame-ancestors 'none'");
+    for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
     const url = new URL(req.url || '/', 'http://x');
     let p: string;
     try {

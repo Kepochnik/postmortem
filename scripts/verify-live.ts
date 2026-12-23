@@ -1,6 +1,8 @@
 // Is the live site made from this code? Builds the code the way a deploy does and compares the result, byte
-// for byte, with what the address serves: every page, script, style and font, and the bookmark. GitHub runs
-// it after every change and once a day (.github/workflows/check.yml), and anyone can run it at home:
+// for byte, with what the address serves: every page, script, style and font, and the bookmark. It also looks
+// whether the pages come with the rules that keep the browser from talking to anyone else (HEADERS in
+// server/app.ts). GitHub runs it after every change and once a day (.github/workflows/check.yml), and anyone
+// can run it at home:
 //
 //   npm ci
 //   npm run verify
@@ -35,7 +37,9 @@ if (!answer?.ok) {
 const live = await answer.json();
 for (const k of ['DEMO', 'DATA_DIR', 'WEB_DIST', 'PORT']) delete process.env[k];
 Object.assign(process.env, { PUBLIC_URL: site, YEAR: String(live.year), PROMO_HANDLE: live.promo, REPO_URL: live.repo || 'none' });
-const { files } = await buildSite(await import('../server/app.ts'), site);
+const app = await import('../server/app.ts');
+const { files } = await buildSite(app, site);
+const rules = app.HEADERS['content-security-policy'];
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const address = (name: string) => (name === 'index.html' ? '/' : '/' + name.replace(/^(tools\/\w+)\.html$/, '$1'));
@@ -45,7 +49,8 @@ async function compare() {
       const mine = Buffer.from(body);
       const r = await get(address(name));
       const theirs = r?.ok ? Buffer.from(await r.arrayBuffer()) : null;
-      return { at: address(name), mine, theirs, same: !!theirs?.equals(mine) };
+      const ruled = !name.endsWith('.html') || r?.headers.get('content-security-policy') === rules;
+      return { at: address(name), mine, theirs, ruled, same: ruled && !!theirs?.equals(mine) };
     }),
   );
 }
@@ -61,7 +66,9 @@ for (const r of rows) {
   const what = r.same ? 'same   ' : r.theirs ? 'DIFFERS' : 'MISSING';
   console.log(`${what}  ${sha(r.mine).slice(0, 16)}  ${String(r.mine.length).padStart(8)} bytes  ${r.at}`);
   if (!r.same && r.theirs) console.log(`         ${sha(r.theirs).slice(0, 16)}  ${String(r.theirs.length).padStart(8)} bytes  is what the site serves`);
+  if (r.theirs && !r.ruled) console.log('         and it comes without the rules for the browser');
 }
+console.log(`\nRules for the browser: ${rules}`);
 const bad = rows.filter((r) => !r.same).length;
 console.log(bad ? `\n${bad} of ${rows.length} files are not the ones this code makes.` : `\nAll ${rows.length} files the site serves are the ones this code makes.`);
 console.log(`Not in this code: ${COUNTER}, Vercel's visit counter.`);

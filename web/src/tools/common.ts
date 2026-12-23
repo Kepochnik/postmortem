@@ -106,7 +106,7 @@ export function postRow(t: Tweet, o: RowOpt): string {
     <div class="tp-a">${o.tools}</div>
   </article>`;
 }
-export const openLink = (p: Posts, t: Tweet, label = 'Open on X') => (p.demo ? '' : `<a class="tbtn" target="_blank" rel="noopener" data-open href="${postUrl(p.user.handle, t.id)}">${label}</a>`);
+export const openLink = (p: Posts, t: Tweet, label = 'Open on X') => (p.demo ? '' : `<a class="tbtn" target="_blank" rel="noopener" data-open href="${h(postUrl(p.user.handle, t.id))}">${label}</a>`);
 
 // Buttons in the rows work through the list, which knows its posts by number.
 export function onRow(list: HTMLElement, find: (id: string) => Tweet | undefined, act: Record<string, (t: Tweet, b: HTMLElement) => void>) {
