@@ -1,0 +1,11 @@
+node_modules
+web/dist
+.vercel
+.git
+.github
+.env
+.env*.local
+data
+samples
+launch
+design-refs

@@ -1,0 +1,17 @@
+node_modules
+web/dist
+.vercel
+
+# settings and keys
+.env
+.env*.local
+
+# people's posts: showcase reports, X archives and exports from X Analytics
+data
+samples
+*.zip
+*.csv
+
+# drafts
+launch
+design-refs
