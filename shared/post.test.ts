@@ -36,6 +36,17 @@ test('text, lines, signs and pictures', () => {
   assert.equal(postFromOembed(null, '20'), null);
 });
 
+test('a line break the service lost before a link or a name comes back', () => {
+  const a = (s: string) => `<a href="https://x.com/x?ref_src=x">${s}</a>`;
+  const text = (html: string) => postFromOembed(answer(html), '1460323737035677698')!.text;
+  assert.equal(text(`AI for free${a('https://t.co/aa')}<br><br>save it rn`), 'AI for free\n\nhttps://t.co/aa\n\nsave it rn');
+  assert.equal(text(`you should follow:${a('@bob')} ${a('@ann')}`), 'you should follow:\n@bob @ann');
+  assert.equal(text(`бесплатно${a('https://t.co/aa')}`), 'бесплатно\nhttps://t.co/aa');
+  // and what was typed that way stays
+  for (const s of [`.${a('@bob')} said (${a('@ann')}) 1.${a('@cid')} "${a('https://t.co/aa')}" 👉${a('https://t.co/bb')}`, `詳しくは${a('https://t.co/aa')}`, `one<br>${a('#tag')}`])
+    assert.equal(text(s), s.replace(/<br>/g, '\n').replace(/<[^>]*>/g, ''));
+});
+
 test('short links turn into the addresses X shows', () => {
   assert.equal(shownLink('https://www.github.com/Kepochnik/'), 'github.com/Kepochnik');
   assert.equal(shownLink('https://github.com/Kepochnik/postmortem/blob/main/README.md'), 'github.com/Kepochnik/postm…');

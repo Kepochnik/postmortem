@@ -30,12 +30,21 @@ const decode = (s: string) =>
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
   });
 
+// The service leaves out the line breaks right before a link, a name or a tag: "for free" with "site.com" under
+// it comes as "for freesite.com". Nobody types it that way where spaces stand between words, so there the break
+// goes back in. (Chinese, Japanese and Thai have no such spaces, and "1.@bob" and ".@bob" are how people write.)
+const LINK = '\u0001'; // where a link begins, while the text is being put together
+const GLUED = /(\p{L}[.,:;!?…)]|[^\P{L}\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}\p{scx=Laoo}\p{scx=Khmr}\p{scx=Mymr}]|[\p{N}_])\u0001/gu;
+
 export function postFromOembed(j: any, id: string): PublicPost | null {
   const html = String(j?.html ?? '');
   const body = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(html);
   const who = /^https:\/\/(?:x|twitter)\.com\/(\w{1,15})\/?$/i.exec(String(j?.author_url ?? ''));
   if (!body || !who) return null;
-  const raw = decode(body[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, ''));
+  const gap = /<br\s*\/?>\s*<br/i.test(body[1]) ? '\n\n' : '\n'; // a blank line when the post has others
+  const raw = decode(body[1].replace(/<br\s*\/?>/gi, '\n').replace(/<a\b[^>]*>/gi, LINK).replace(/<[^>]*>/g, ''))
+    .replace(GLUED, `$1${gap}`)
+    .replaceAll(LINK, '');
   const media = /\bpic\.(?:twitter|x)\.com\/\w+/.test(raw);
   const text = raw.replace(/\bpic\.(?:twitter|x)\.com\/\w+/g, '').trim();
   const day = Date.parse((/>([A-Z][a-z]+ \d{1,2}, \d{4})<\/a>\s*<\/blockquote>/.exec(html)?.[1] ?? '') + ' 12:00 UTC');
