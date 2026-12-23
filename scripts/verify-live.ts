@@ -16,7 +16,15 @@ import { COUNTER, buildSite } from './site.ts';
 
 const site = (process.argv[2] || 'https://xpostmortem.vercel.app').replace(/\/$/, '');
 const until = Date.now() + (Number(process.argv[3]) || 0) * 60_000;
-const get = (at: string) => fetch(site + at, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// A request that fails is sent twice more, so that a hiccup on the way is not taken for a missing file.
+async function get(at: string) {
+  for (let left = 2; ; left--) {
+    const r = await fetch(site + at, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+    if (r?.ok || !left) return r;
+    await pause(1500);
+  }
+}
 
 // The year and the account on the pages are settings of the live site, so they come from there.
 const answer = await get('/api/config');
@@ -45,7 +53,7 @@ async function compare() {
 let rows = await compare();
 while (rows.some((r) => !r.same) && Date.now() < until) {
   console.log('Not the same yet, looking again in 30 seconds');
-  await new Promise((r) => setTimeout(r, 30_000));
+  await pause(30_000);
   rows = await compare();
 }
 console.log(`\n${site}, year ${live.year}, made by @${live.promo}\n`);
