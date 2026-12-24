@@ -7,7 +7,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AiTake, Dataset, SiteConfig } from '../shared/types.ts';
-import { codesIn, readChallenge } from '../shared/challenge.ts';
+import { type Challenge, codeOf, codesIn, readChallenge } from '../shared/challenge.ts';
 import { EMBED, OEMBED, embedToken, facesToFind, oembedName, parentFace } from '../shared/faces.ts';
 import { type PublicPost, T_CO, postFromOembed, withLinks } from '../shared/post.ts';
 import { TOOLS, toolOf, toolTitle } from '../shared/tools.ts';
@@ -282,8 +282,8 @@ function withHead(html: string, h: Head): string {
   // (the new text goes in through a function, so a name with a $ in it stays as it is)
   const put = (re: RegExp, v: string | undefined) => v && (html = html.replace(re, (_, open: string) => open + esc(v)));
   put(/(<title>)[^<]*/, h.title);
-  put(/(property="og:title" content=")[^"]*/, h.title);
-  put(/((?:name|property)="(?:og:)?description" content=")[^"]*/g, h.about);
+  put(/((?:name|property)="(?:og|twitter):title" content=")[^"]*/g, h.title);
+  put(/((?:name|property)="(?:og:|twitter:)?description" content=")[^"]*/g, h.about);
   put(/(property="og:url" content=")[^"]*/, h.url);
   put(/((?:property|name)="(?:og|twitter):image" content=")[^"]*/g, h.picture);
   return html;
@@ -299,6 +299,14 @@ export const battlePage = (html: string, origin: string) =>
     url: `${origin}/battle`,
     picture: `${origin}/og/battle.png`,
   });
+// A link of the first, long kind names the short address too: from the long one X took no picture.
+export const challengePage = (html: string, origin: string, ch: Challenge) =>
+  withHead(html, {
+    title: `Can you beat @${ch.h}? · Postmortem ${ch.y}`,
+    about: `${ch.n} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${ch.t}` : ''}. Make your own report and the two of you go seven rounds.`,
+    url: `${origin}/c/${codeOf(ch)}`,
+    picture: `${origin}/og/c/${codeOf(ch)}.png`,
+  });
 
 async function page(req: IncomingMessage, res: ServerResponse, pathname: string) {
   let html: string;
@@ -313,16 +321,12 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string)
   const ch = parts[0] === 'c' && parts.length === 2 ? readChallenge(parts[1]) : null;
   if (parts[0] === 'tools') html = toolPage(html, origin, parts[1]);
   else if (parts[0] === 'battle') html = battlePage(html, origin);
-  else if (ch)
-    html = withHead(html, {
-      title: `Can you beat @${ch.h}? · Postmortem ${ch.y}`,
-      about: `${ch.n} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${ch.t}` : ''}. Make your own report and the two of you go seven rounds.`,
-      url: origin + pathname,
-      picture: `${origin}/og/c/${parts[1]}.png`,
-    });
+  else if (ch) html = challengePage(html, origin, ch);
   else if (parts[0] === 'vs' && HANDLE.test(parts[1] ?? '') && HANDLE.test(parts[2] ?? '')) html = withHead(html, { title: `@${parts[1]} vs @${parts[2]} · Postmortem ${cfg.year}` });
   else if (parts.length === 1 && parts[0] !== 'me' && HANDLE.test(parts[0])) html = withHead(html, { title: `@${parts[0]} · Postmortem ${cfg.year}` });
-  res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+  // A challenge's page is the same for everyone, and the CDN drops its copies on every deploy: whoever comes
+  // second, X included, is answered at once.
+  res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': ch ? 'public, max-age=0, s-maxage=86400, must-revalidate' : 'no-cache' });
   res.end(html);
 }
 // Files from the built site. A missing file is a 404, not the page: browsers ask for odd files.
