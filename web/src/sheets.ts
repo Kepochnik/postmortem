@@ -32,7 +32,7 @@ export interface ShareOpt {
   wide?: boolean; // and its orientation, as picked on the last card
   link?: boolean; // the link is worth sending on its own: a button copies it
   call?: string[]; // handles to name in the post, up to three of them
-  note?: string;
+  note?: string; // a line under the buttons
   whole?: () => void; // on the sheet of a single card: the way to the pictures of the whole report
 }
 
@@ -50,6 +50,7 @@ export function shareSheet(o: ShareOpt) {
      ${pick ? `<div class="seg" id="orient"><button data-w="1" class="${wide ? 'on' : ''}">Wide, for a post</button><button data-w="0" class="${wide ? '' : 'on'}">Tall, for stories</button></div>` : ''}
      <div class="sprev" id="sprev"></div>
      ${o.call?.length ? `<div class="scall"><p>Name up to three people in the post</p><div>${o.call.map((x) => `<button type="button" data-c="${h(x)}" aria-pressed="false">@${h(x)}</button>`).join('')}</div></div>` : ''}
+     <p class="snote say" id="snote">Copy the image, press Post on X and paste it into the post</p>
      <div class="sact${o.link ? ' four' : ''}">
        <button class="btn red" id="scopy">Copy image</button>
        <a class="btn" id="spost" target="_blank" rel="noopener">Post on X</a>
@@ -57,7 +58,7 @@ export function shareSheet(o: ShareOpt) {
        <button class="btn" id="ssave">Save</button>
        ${o.video ? `<button class="btn svideo" id="svideo">${film}</button>` : ''}
      </div>
-     <p class="snote" id="snote">${o.note ?? 'Copy the image, press Post on X and paste it into the post'}</p>
+     ${o.note ? `<p class="snote">${o.note}</p>` : ''}
      ${o.whole ? '<button class="swhole" id="swhole">Share the whole report instead</button>' : ''}`,
   );
   const prev = s.querySelector('#sprev')!;

@@ -241,14 +241,16 @@ function originOf(req: IncomingMessage): string {
 }
 const hostOf = (origin: string) => (URL.canParse(origin) ? new URL(origin).host : origin);
 
-function json(res: ServerResponse, code: number, body: unknown) {
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
+// Every answer names its length, as a plain file from the CDN does, so that whoever makes link previews gets
+// a challenge's page and picture the same way as those of the home page.
+function send(res: ServerResponse, code: number, headers: Record<string, string>, body: string | Uint8Array) {
+  const bytes = typeof body === 'string' ? Buffer.from(body) : body;
+  res.writeHead(code, { ...headers, 'content-length': String(bytes.byteLength) });
+  res.end(bytes);
 }
-function text(res: ServerResponse, code: number, body: string) {
-  res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(body);
-}
+const json = (res: ServerResponse, code: number, body: unknown, cache = 'no-store') =>
+  send(res, code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': cache }, JSON.stringify(body));
+const text = (res: ServerResponse, code: number, body: string) => send(res, code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, body);
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -326,8 +328,7 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string)
   else if (parts.length === 1 && parts[0] !== 'me' && HANDLE.test(parts[0])) html = withHead(html, { title: `@${parts[0]} · Postmortem ${cfg.year}` });
   // A challenge's page is the same for everyone, and the CDN drops its copies on every deploy: whoever comes
   // second, X included, is answered at once.
-  res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': ch ? 'public, max-age=0, s-maxage=86400, must-revalidate' : 'no-cache' });
-  res.end(html);
+  send(res, 200, { 'content-type': MIME['.html'], 'cache-control': ch ? 'public, max-age=0, s-maxage=86400, must-revalidate' : 'no-cache' }, html);
 }
 // Files from the built site. A missing file is a 404, not the page: browsers ask for odd files.
 async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
@@ -340,8 +341,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: 
     text(res, 404, 'Not found');
     return true;
   }
-  res.writeHead(200, { 'content-type': found.type, 'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' });
-  res.end(found.body);
+  send(res, 200, { 'content-type': found.type, 'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' }, found.body);
   return true;
 }
 
@@ -395,8 +395,7 @@ export async function avatarOf(h: string): Promise<Picture | null> {
 async function avatar(res: ServerResponse, h: string) {
   const a = await avatarOf(h);
   if (!a) return json(res, 404, { error: 'no avatar' });
-  res.writeHead(200, { 'content-type': a.type, 'cache-control': 'public, max-age=86400' });
-  res.end(a.body);
+  send(res, 200, { 'content-type': a.type, 'cache-control': 'public, max-age=86400' }, a.body);
 }
 
 // A profile picture by address, for reports built in the visitor's browser. X image hosts only.
@@ -405,8 +404,7 @@ async function image(req: IncomingMessage, res: ServerResponse, address: string)
   if (!within(imageAsks, ipOf(req), 120)) return json(res, 429, { error: 'limit' });
   const pic = await pictureAt(address);
   if (!pic) return json(res, 404, { error: 'no image' });
-  res.writeHead(200, { 'content-type': pic.type, 'cache-control': 'public, max-age=86400' });
-  res.end(pic.body);
+  send(res, 200, { 'content-type': pic.type, 'cache-control': 'public, max-age=86400' }, pic.body);
 }
 
 // ---------- pictures for the circle ----------
@@ -511,8 +509,7 @@ async function publicPost(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (postCache.size > 2000) postCache.delete(postCache.keys().next().value!);
     postCache.set(id, { post, at: Date.now() });
   }
-  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=3600, s-maxage=86400' });
-  res.end(JSON.stringify(post));
+  json(res, 200, post, 'public, max-age=3600, s-maxage=86400');
 }
 
 // ---------- where one of X's short links leads, for the table of the battles ----------
@@ -527,8 +524,7 @@ async function shortLink(req: IncomingMessage, res: ServerResponse, url: URL) {
   const r = await fetch(u.replace(/^http:/, 'https:'), { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => null);
   const code = codesIn(r?.headers.get('location') ?? '').codes[0];
   if (!code) return json(res, r ? 404 : 502, { error: r ? 'no challenge' : 'x did not answer' });
-  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400, s-maxage=604800' });
-  res.end(JSON.stringify({ code }));
+  json(res, 200, { code }, 'public, max-age=86400, s-maxage=604800');
 }
 
 // The showcase reports were kept before the circle had pictures. Their circles get them here, the way a
@@ -568,8 +564,7 @@ async function challengePicture(res: ServerResponse, code: string) {
     ogCache.set(code, png);
   }
   // The code is the content, so the picture never changes: let browsers and the CDN keep it.
-  res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, s-maxage=31536000, immutable' });
-  res.end(png);
+  send(res, 200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, s-maxage=31536000, immutable' }, png);
 }
 
 // ---------- sign in with X (optional, only finds the visitor's own handle) ----------
@@ -649,8 +644,7 @@ function remindFile(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (!Number.isFinite(at) || at < now - 3_600_000 || at > now + 8 * 86_400_000) return text(res, 400, 'Bad time');
   const origin = originOf(req);
   const body = reminderIcs({ at: Math.round(at / 60_000) * 60_000, now, site: `${origin}/#archive`, uid: `${randomBytes(9).toString('hex')}@${hostOf(origin)}` });
-  res.writeHead(200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'inline; filename="postmortem-reminder.ics"', 'cache-control': 'no-store' });
-  res.end(req.method === 'HEAD' ? undefined : body);
+  send(res, 200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'inline; filename="postmortem-reminder.ics"', 'cache-control': 'no-store' }, body);
 }
 
 // ---------- routes ----------

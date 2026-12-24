@@ -376,6 +376,8 @@ em { font-style: normal; }
 .sact .svideo { grid-column: 1 / -1; }
 .sact.four { grid-template-columns: 1fr 1fr; }
 .snote { font-size: 14px; opacity: 0.62; }
+/* what to do with the picture, and how it went: over the buttons, which may not move when the words change */
+@media (max-width: 480px) { .say { min-height: 2lh; } }
 .swhole { justify-self: start; padding: 4px 0; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; }
 .stext { font-size: 17px; line-height: 1.45; }
 
