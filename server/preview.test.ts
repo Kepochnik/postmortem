@@ -46,6 +46,15 @@ test('a challenge page names whoever sent it, and its picture', async () => {
   assert.doesNotMatch(html, /__[A-Z]+__/); // no placeholder is left
 });
 
+test('the same link with a tail is a page of its own, and the tail cannot get out of the tag', async () => {
+  const html = await (await get('/c/' + code)).text();
+  for (const [tail, said] of [['?2', '?2'], ['?"><b>', '?%22%3E%3Cb%3E'], ['?a=1&b=2', '?a=1&amp;b=2']]) {
+    const again = await (await get(`/c/${code}${tail}`)).text();
+    assert.ok(again.includes(`"og:url" content="${SITE}/c/${code}${said}"`), tail);
+    assert.equal(again.replace(said, ''), html, tail); // and nothing else is different
+  }
+});
+
 test('the picture in it is there', async () => {
   const r = await get(`/og/c/${code}.png`);
   const png = Buffer.from(await r.arrayBuffer());

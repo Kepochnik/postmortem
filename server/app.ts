@@ -301,16 +301,17 @@ export const battlePage = (html: string, origin: string) =>
     url: `${origin}/battle`,
     picture: `${origin}/og/battle.png`,
   });
-// A link of the first, long kind names the short address too: from the long one X took no picture.
-export const challengePage = (html: string, origin: string, ch: Challenge) =>
+// `tail` is what the link was asked for with, like ?2: X keeps what it made of an address, so a link that got
+// no preview can go out once more with a tail, and its page may not send X back to the address without one.
+export const challengePage = (html: string, origin: string, ch: Challenge, tail = '') =>
   withHead(html, {
     title: `Can you beat @${ch.h}? · Postmortem ${ch.y}`,
     about: `${ch.n} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${ch.t}` : ''}. Make your own report and the two of you go seven rounds.`,
-    url: `${origin}/c/${codeOf(ch)}`,
+    url: `${origin}/c/${codeOf(ch)}${tail}`,
     picture: `${origin}/og/c/${codeOf(ch)}.png`,
   });
 
-async function page(req: IncomingMessage, res: ServerResponse, pathname: string) {
+async function page(req: IncomingMessage, res: ServerResponse, pathname: string, tail: string) {
   let html: string;
   try {
     html = await readFile(path.join(cfg.webDist, 'index.html'), 'utf8');
@@ -323,7 +324,7 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string)
   const ch = parts[0] === 'c' && parts.length === 2 ? readChallenge(parts[1]) : null;
   if (parts[0] === 'tools') html = toolPage(html, origin, parts[1]);
   else if (parts[0] === 'battle') html = battlePage(html, origin);
-  else if (ch) html = challengePage(html, origin, ch);
+  else if (ch) html = challengePage(html, origin, ch, tail);
   else if (parts[0] === 'vs' && HANDLE.test(parts[1] ?? '') && HANDLE.test(parts[2] ?? '')) html = withHead(html, { title: `@${parts[1]} vs @${parts[2]} · Postmortem ${cfg.year}` });
   else if (parts.length === 1 && parts[0] !== 'me' && HANDLE.test(parts[0])) html = withHead(html, { title: `@${parts[0]} · Postmortem ${cfg.year}` });
   // A challenge's page is the same for everyone, and the CDN drops its copies on every deploy: whoever comes
@@ -698,7 +699,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     if (p === '/auth/x/callback' && cfg.xClientId) return await xCallback(req, res, url);
     if (p === '/healthz') return json(res, 200, { ok: true });
     if (await serveStatic(req, res, p)) return;
-    await page(req, res, p);
+    await page(req, res, p, url.search);
   } catch (e) {
     console.error(e);
     if (!res.headersSent) json(res, 500, { status: 'error', code: 'internal', message: 'Something broke on our side' });
