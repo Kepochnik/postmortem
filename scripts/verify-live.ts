@@ -42,7 +42,7 @@ const { files } = await buildSite(app, site);
 const rules = app.HEADERS['content-security-policy'];
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
-const address = (name: string) => (name === 'index.html' ? '/' : '/' + name.replace(/^(tools\/\w+|battle)\.html$/, '$1'));
+const address = (name: string) => (name === 'index.html' ? '/' : '/' + name.replace(/^(tools\/\w+|battle|20\d\d)\.html$/, '$1'));
 async function compare() {
   return Promise.all(
     [...files].map(async ([name, body]) => {

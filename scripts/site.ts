@@ -32,6 +32,7 @@ export async function buildSite(app: typeof import('../server/app.ts'), site: st
   // each tool has an address of its own, and so have the battles, with a title and a link picture to match
   for (const t of TOOLS) files.set(`tools/${t.id}.html`, app.toolPage(page, site, t.id));
   files.set('battle.html', app.battlePage(page, site));
+  files.set(`${app.cfg.year}.html`, app.yearPage(page, site));
   files.set('bookmark.js', await app.bookmarkSource(site));
   files.set('robots.txt', app.robots());
   return { template, files };

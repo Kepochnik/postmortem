@@ -275,7 +275,7 @@ export const fillPage = (html: string, origin: string) => html.replaceAll('__ORI
 
 // The page with a title, a description, an address and a picture of its own, for link previews.
 interface Head {
-  title: string;
+  title?: string;
   about?: string;
   url?: string;
   picture?: string;
@@ -290,6 +290,9 @@ function withHead(html: string, h: Head): string {
   put(/((?:property|name)="(?:og|twitter):image" content=")[^"]*/g, h.picture);
   return html;
 }
+// The home page once more, at /2026. X keeps the picture it took from an address for about a week, so while it
+// still shows the old one for the bare address, a link with the year in it shows the new one.
+export const yearPage = (html: string, origin: string) => withHead(html, { url: `${origin}/${cfg.year}` });
 export const toolPage = (html: string, origin: string, id?: string) => {
   const t = toolOf(id);
   return withHead(html, { title: toolTitle(t), about: t.about, url: `${origin}/tools/${t.id}`, picture: `${origin}/og/tools/${t.id}.png` });
@@ -325,6 +328,7 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string,
   if (parts[0] === 'tools') html = toolPage(html, origin, parts[1]);
   else if (parts[0] === 'battle') html = battlePage(html, origin);
   else if (ch) html = challengePage(html, origin, ch, tail);
+  else if (parts.length === 1 && /^20\d\d$/.test(parts[0])) html = yearPage(html, origin);
   else if (parts[0] === 'vs' && HANDLE.test(parts[1] ?? '') && HANDLE.test(parts[2] ?? '')) html = withHead(html, { title: `@${parts[1]} vs @${parts[2]} · Postmortem ${cfg.year}` });
   else if (parts.length === 1 && parts[0] !== 'me' && HANDLE.test(parts[0])) html = withHead(html, { title: `@${parts[0]} · Postmortem ${cfg.year}` });
   // A challenge's page is the same for everyone, and the CDN drops its copies on every deploy: whoever comes
@@ -358,7 +362,7 @@ async function madeFile(pathname: string, origin: string): Promise<{ type: strin
   let out: { type: string; body: Buffer | string } | null = null;
   const tool = TOOLS.find((t) => pathname === `/og/tools/${t.id}.png`);
   if (tool) out = { type: MIME['.png'], body: await (await import('./og.ts')).toolCard(tool, cfg.year, hostOf(origin)) };
-  else if (pathname === '/og.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).siteCard(cfg.year) };
+  else if (pathname === '/og/home.png' || pathname === '/og.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).siteCard(cfg.year) };
   else if (pathname === '/og/battle.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).battleCard(cfg.year) };
   else if (pathname === '/apple-touch-icon.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).touchIcon() };
   else if (pathname === '/bookmark.js') out = { type: MIME['.txt'], body: await bookmarkSource(origin) };
