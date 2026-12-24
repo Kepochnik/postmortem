@@ -80,9 +80,10 @@ for (const [name, body] of files) {
   await mkdir(path.dirname(path.join(staticDir, name)), { recursive: true });
   await writeFile(path.join(staticDir, name), body);
 }
-await writeFile(path.join(staticDir, 'og.png'), await og.siteCard(app.cfg.year, host));
+await writeFile(path.join(staticDir, 'og.png'), await og.siteCard(app.cfg.year));
 await writeFile(path.join(staticDir, 'apple-touch-icon.png'), await og.touchIcon());
 await mkdir(path.join(staticDir, 'og', 'tools'), { recursive: true });
+await writeFile(path.join(staticDir, 'og', 'battle.png'), await og.battleCard(app.cfg.year));
 for (const t of TOOLS) await writeFile(path.join(staticDir, 'og', 'tools', `${t.id}.png`), await og.toolCard(t, app.cfg.year, host));
 await mkdir(path.join(staticDir, 'api', 'recap'), { recursive: true });
 await mkdir(path.join(staticDir, 'api', 'avatar'), { recursive: true });
@@ -114,6 +115,7 @@ const config = {
     ...showRoutes,
     { src: `/tools/(${TOOLS.map((t) => t.id).join('|')})/?`, dest: '/tools/$1.html' },
     { src: '/tools/?', dest: `/tools/${TOOLS[0].id}.html` },
+    { src: '/battle/?', dest: '/battle.html' },
     { handle: 'filesystem' },
     { src: '/(api|og|auth)/(.*)', dest: '/fn' },
     { src: '/c/[^/]+/?', dest: '/fn' },

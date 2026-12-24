@@ -1,6 +1,8 @@
 node_modules
 web/dist
 .vercel
+art/out
+__pycache__
 
 # settings and keys
 .env

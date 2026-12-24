@@ -1,100 +1,368 @@
-// The track under the report, made on the spot with WebAudio: no files and nobody else's music.
-// 128 beats a minute in A minor (Am, F, C, G): a kick on every beat, a clap on 2 and 4, hats, a bass that
-// pumps on the off beats, chord stabs and an arpeggio with an echo. The first 4 bars build up without
-// the bass and the 5th drops. Notes are planned a little ahead (LOOKAHEAD), so the rhythm holds even
-// when the tab is slow.
-import { BEAT, BPM } from './kit';
+// The music under the report, made on the spot with WebAudio: no files and nobody's recording. A music box
+// plays "Auld Lang Syne", the tune people see the old year off with (traditional, so it belongs to
+// everyone), over a warm electric piano, soft strings, a round bass and sleigh bells. There is no drum in
+// it. A bar is four beats at 80 a minute; bars are planned ahead of time, so a slow tab does not trip it.
+import { BEAT } from './kit.ts';
 
-const STEP = BEAT / 4; // a sixteenth note
-const LOOKAHEAD = 0.12;
-const TICK_MS = 25;
+const BAR = BEAT * 4;
+const AHEAD = 1.4; // seconds planned in advance
+const TICK_MS = 200;
+const RISE = [0, 0.05, 0.18, 0.4, 0.68, 0.9, 1];
 
-// The chord of each bar: the root for the bass and the notes of the stab, in Hz.
-const n = (semi: number) => 440 * 2 ** (semi / 12); // counted from A4
-const CHORDS = [
-  { bass: n(-36), pad: [n(-12), n(-9), n(-5)] }, // Am: A3 C4 E4
-  { bass: n(-40), pad: [n(-16), n(-12), n(-9)] }, // F: F3 A3 C4
-  { bass: n(-33), pad: [n(-9), n(-5), n(-2)] }, // C: C4 E4 G4
-  { bass: n(-38), pad: [n(-14), n(-10), n(-7)] }, // G: G3 B3 D4
+// ---------- the score, in MIDI numbers ----------
+// Each chord: the bass note, and the notes over it.
+const CHORDS: Record<string, [number, number[]]> = {
+  F: [41, [57, 60, 62, 67]],
+  Gm: [43, [58, 62, 65, 69]],
+  C: [36, [58, 62, 64, 69]],
+  Cs: [36, [58, 62, 65]],
+  Dm: [38, [57, 60, 65]],
+  F7: [41, [57, 60, 63]],
+  Bb: [46, [57, 60, 62, 65]],
+  Bbm: [46, [58, 61, 65, 67]],
+  Am: [45, [55, 60, 64]],
+};
+// A bar: its chords (one, or two of half a bar each) and the tune as [beat, note].
+type Bar = [string, [number, number][]];
+const OPENING: Bar[] = [
+  ['F', [[2, 89], [2.5, 86], [3, 84]]],
+  ['Bb', [[0, 81], [2, 86], [2.5, 84], [3, 81]]],
+  ['F', [[0, 79], [2, 89], [2.5, 86], [3, 84]]],
+  ['Cs', [[0, 81], [1, 79], [3, 72]]],
 ];
-// The arpeggio in sixteenths: which note of the chord (0 to 2), played an octave up.
-const ARP = [0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 1, 2, 1, 0, 2];
-const INTRO_BARS = 4;
-const LOOP_BARS = 16;
+const VERSE: Bar[] = [
+  ['F', [[0, 77], [1.5, 77], [2, 77], [3, 81]]],
+  ['Gm C', [[0, 79], [1.5, 77], [2, 79], [3, 81]]],
+  ['Dm F7', [[0, 77], [1.5, 77], [2, 81], [3, 84]]],
+  ['Bb', [[0, 86], [3, 86]]],
+  ['Am Dm', [[0, 84], [1.5, 81], [2, 81], [3, 77]]],
+  ['Gm C', [[0, 79], [1.5, 77], [2, 79], [3, 81]]],
+  ['Dm Cs', [[0, 77], [1.5, 74], [2, 74], [3, 72]]],
+  ['F', [[0, 77], [3, 86]]],
+];
+const CHORUS: Bar[] = [
+  ['F Dm', [[0, 84], [1.5, 81], [2, 81], [3, 77]]],
+  ['Gm C', [[0, 79], [1.5, 77], [2, 79], [3, 86]]],
+  ['Am F7', [[0, 84], [1.5, 81], [2, 81], [3, 84]]],
+  ['Bb', [[0, 86], [3, 86]]],
+  ['Am Dm', [[0, 84], [1.5, 81], [2, 81], [3, 77]]],
+  ['Gm C', [[0, 79], [1.5, 77], [2, 79], [3, 81]]],
+  ['Dm Cs', [[0, 77], [1.5, 74], [2, 74], [3, 72]]],
+  ['F', [[0, 77]]],
+];
+// Eight bars of quiet between the two, not from the song.
+const REST: Bar[] = [
+  ['Bb', [[0, 81], [0.5, 84], [1, 86], [2.5, 84], [3, 81]]],
+  ['Am', [[0, 79], [1.5, 76], [2, 79], [3, 81]]],
+  ['Gm', [[0, 77], [0.5, 81], [1, 82], [2.5, 81], [3, 79]]],
+  ['C', [[0, 76], [1, 79], [2, 84]]],
+  ['Bb', [[0, 86], [1.5, 84], [2, 81], [3, 84]]],
+  ['Bbm', [[0, 85], [1.5, 82], [2, 79], [3, 77]]],
+  ['Am Dm', [[0, 81], [1, 84], [2, 81], [3, 77]]],
+  ['Gm C', [[0, 79], [1, 82], [2, 81], [3, 72]]],
+];
+const SONG = [...VERSE, ...CHORUS, ...REST];
+// The notes that fit over all of it, for the sounds of the pages.
+const STEPS = [77, 79, 81, 84, 86, 89, 91, 93];
+
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+// eighths off the beat come a little late
+const swing = (beat: number) => (beat % 1 === 0.5 ? beat + 0.09 : beat);
+// the small unevenness of hands, the same on every play
+const hand = (i: number) => (Math.abs(Math.sin(i * 127.1 + 3.7) * 43758.5453) % 1) * 2 - 1;
+
+// ---------- the instruments ----------
+// Each is one note worked out sample by sample and then played faster or slower for the others.
+const SIDES = 9; // places from left to right, shared by all the notes: a phone has no strength for one each
+interface Place {
+  pan?: number;
+  wet?: GainNode; // the way into the hall
+  rate?: number;
+  len?: number;
+}
+class Band {
+  readonly out: GainNode;
+  private room: ConvolverNode;
+  private sides: StereoPannerNode[];
+  private wet: Record<'box' | 'keys' | 'jingles' | 'snaps', GainNode>;
+  private box: AudioBuffer;
+  private keys: AudioBuffer;
+  private jingles: AudioBuffer;
+  private snaps: AudioBuffer;
+  private n = 0;
+
+  constructor(private c: BaseAudioContext, to: AudioNode) {
+    this.out = c.createGain();
+    const press = c.createDynamicsCompressor();
+    press.threshold.value = -22;
+    press.ratio.value = 2.4;
+    press.attack.value = 0.02;
+    press.release.value = 0.3;
+    const soft = c.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 12000;
+    soft.Q.value = 0.4;
+    this.out.connect(press).connect(soft).connect(to);
+
+    this.room = c.createConvolver();
+    this.room.buffer = this.hall(3.4);
+    const back = c.createGain();
+    back.gain.value = 0.5;
+    this.room.connect(back).connect(this.out);
+    const into = (v: number) => {
+      const g = c.createGain();
+      g.gain.value = v;
+      g.connect(this.room);
+      return g;
+    };
+    this.wet = { box: into(0.55), keys: into(0.22), jingles: into(0.16), snaps: into(0.5) };
+    this.sides = Array.from({ length: SIDES }, (_, i) => {
+      const p = c.createStereoPanner();
+      p.pan.value = (i / (SIDES - 1)) * 1.2 - 0.6;
+      p.connect(this.out);
+      return p;
+    });
+
+    const tau = Math.PI * 2;
+    // the comb of a music box: a pure note with a few quick partials over it
+    this.box = this.make(3, (t) => {
+      const f = 880;
+      let y = 0;
+      for (const [r, a, d] of [[1, 1, 0.8], [2.003, 0.24, 0.42], [3.01, 0.12, 0.26], [4.02, 0.1, 0.17], [6.3, 0.05, 0.07]]) y += a * Math.sin(tau * f * r * t) * Math.exp(-t / d);
+      return y * Math.min(1, t / 0.0025) * Math.min(1, (3 - t) / 0.3);
+    });
+    // an electric piano: the note bends itself brighter at the start and mellows
+    this.keys = this.make(3.4, (t) => {
+      const p = tau * 261.626 * t;
+      const y = Math.sin(p + 0.85 * Math.exp(-t / 0.4) * Math.sin(p)) * Math.exp(-t / 1.25) + 0.022 * Math.sin(p * 14) * Math.exp(-t / 0.09);
+      return y * Math.min(1, t / 0.006) * Math.min(1, (3.4 - t) / 0.4);
+    });
+    // a shake of sleigh bells: little bells that do not agree, hit a few times in a row
+    const bells = Array.from({ length: 9 }, (_, i) => ({ f: 3300 + i * 540 + hand(i) * 210, a: 0.5 + 0.5 * Math.abs(hand(i + 40)), d: 0.035 + 0.05 * Math.abs(hand(i + 80)) }));
+    this.jingles = this.make(0.36, (t) => {
+      let y = 0;
+      for (const [at, v] of [[0, 1], [0.021, 0.55], [0.047, 0.32]]) if (t >= at) for (const b of bells) y += v * b.a * Math.sin(tau * b.f * (t - at)) * Math.exp(-(t - at) / b.d) * Math.min(1, (t - at) / 0.003);
+      return y / 9;
+    });
+    // fingers snapping in a warm room
+    let lo = 0;
+    let hi = 0;
+    this.snaps = this.make(0.2, (t, i) => {
+      const w = hand(i * 1.37 + 11);
+      lo += (w - lo) * 0.42;
+      hi += (lo - hi) * 0.11;
+      return (lo - hi) * Math.exp(-t / 0.022) * Math.min(1, t / 0.002);
+    });
+  }
+
+  private make(sec: number, y: (t: number, i: number) => number): AudioBuffer {
+    const sr = this.c.sampleRate;
+    const b = this.c.createBuffer(1, Math.ceil(sec * sr), sr);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = y(i / sr, i);
+    return b;
+  }
+
+  // A hall that swallows the highs as the sound dies away.
+  private hall(sec: number): AudioBuffer {
+    const sr = this.c.sampleRate;
+    const len = Math.floor(sr * sec);
+    const b = this.c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let y = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const w = hand(i * 0.731 + ch * 991);
+        y += (w - y) * (0.06 + 0.42 * Math.exp(-t / 0.5));
+        d[i] = y * Math.exp(-t / 0.85) * Math.min(1, t / 0.012) * Math.min(1, (sec - t) / 0.4);
+      }
+    }
+    return b;
+  }
+
+  private play(buf: AudioBuffer, t: number, level: number, o: Place) {
+    const c = this.c;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = o.rate ?? 1;
+    const g = c.createGain();
+    g.gain.setValueAtTime(level, t);
+    if (o.len) g.gain.setTargetAtTime(0.0001, t + o.len, 0.12);
+    src.connect(g);
+    g.connect(this.sides[Math.round(Math.max(0, Math.min(1, ((o.pan ?? 0) + 0.6) / 1.2)) * (SIDES - 1))]);
+    if (o.wet) g.connect(o.wet);
+    src.start(t);
+    src.stop(t + (o.len ? o.len + 0.8 : buf.duration / (o.rate ?? 1)));
+  }
+
+  // (a quiet note is let go sooner: nobody hears its end under the others)
+  bell(t: number, note: number, v: number, pan = 0) {
+    this.play(this.box, t, v * 0.17, { rate: hz(note) / 880, pan: pan + (note - 81) * 0.016, wet: this.wet.box, len: v < 0.3 ? 0.9 : undefined });
+  }
+  key(t: number, note: number, v: number, len: number) {
+    this.play(this.keys, t, v * 0.085, { rate: hz(note) / 261.626, len, pan: (note - 62) * 0.028, wet: this.wet.keys });
+  }
+  jingle(t: number, v: number) {
+    this.play(this.jingles, t, v * 0.2, { rate: 1 + hand(this.n++) * 0.03, pan: 0.22, wet: this.wet.jingles });
+  }
+  snap(t: number, v: number) {
+    this.play(this.snaps, t, v * 0.26, { rate: 1 + hand(this.n++) * 0.05, pan: -0.18, wet: this.wet.snaps });
+  }
+
+  private bass(t: number, note: number, len: number, v: number) {
+    const c = this.c;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v * 0.105, t + 0.045);
+    g.gain.setTargetAtTime(v * 0.066, t + 0.065, 0.3);
+    g.gain.setTargetAtTime(0, t + len, 0.09);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 520;
+    lp.connect(g).connect(this.out);
+    for (const [type, k, a] of [['sine', 1, 1], ['triangle', 2, 0.2]] as const) {
+      const o = c.createOscillator();
+      o.type = type;
+      o.frequency.value = hz(note) * k;
+      const m = c.createGain();
+      m.gain.value = a;
+      o.connect(m).connect(lp);
+      o.start(t);
+      o.stop(t + len + 0.6);
+    }
+  }
+
+  // Strings that swell and give way to the next chord.
+  private strings(t: number, notes: number[], len: number, v: number) {
+    const c = this.c;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v * 0.02, t + Math.min(0.7, len * 0.5));
+    g.gain.setValueAtTime(v * 0.02, t + len);
+    g.gain.linearRampToValueAtTime(0, t + len + 0.8);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1100;
+    lp.Q.value = 0.3;
+    lp.connect(g);
+    g.connect(this.out);
+    g.connect(this.room);
+    for (const n of notes)
+      for (const cents of [-7, 6]) {
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = hz(n);
+        o.detune.value = cents;
+        o.connect(lp);
+        o.start(t);
+        o.stop(t + len + 0.85);
+      }
+  }
+
+  // ---------- one bar ----------
+  // n counts from the start: four bars of opening, then the song around and around.
+  bar(n: number, t: number) {
+    const opening = n < OPENING.length;
+    const k = opening ? n : (n - OPENING.length) % SONG.length;
+    const [names, tune] = opening ? OPENING[k] : SONG[k];
+    const verse = !opening && k < 8;
+    const chorus = !opening && k >= 8 && k < 16;
+    const rest = !opening && k >= 16;
+    const at = (beat: number, i = 0) => t + swing(beat) * BEAT + hand(n * 31 + i) * 0.006 + 0.006;
+
+    const chords = names.split(' ').map((x) => CHORDS[x]);
+    chords.forEach(([root, notes], half) => {
+      const from = half * 2;
+      const len = (4 / chords.length) * BEAT;
+      this.strings(t + from * BEAT, notes, len, opening ? 0.8 + n * 0.15 : verse ? 0.8 : 1.15);
+      if (opening && n < 2) return;
+      this.bass(at(from, 50 + half), root, len * 0.86, opening ? 0.7 : 1);
+      if (chords.length === 1 && !rest) this.bass(at(2.5, 54), root + 7 > 48 ? root - 5 : root + 7, BEAT * 0.9, 0.55);
+      // the chord rolled from the bottom up, and a lighter one after it
+      notes.forEach((m, i) => this.key(at(from, 60 + i) + i * 0.014, m, 0.86 - i * 0.05, len * 0.8));
+      notes.slice(1).forEach((m, i) => this.key(at(from + 1.5, 70 + i) + i * 0.008, m, 0.34, BEAT * 0.5));
+    });
+
+    // the tune, with a second voice under its long notes when it comes around again
+    tune.forEach(([beat, note], i) => {
+      this.bell(at(beat, i), note, beat === 0 ? 1 : opening || rest ? 0.62 : 0.84, -0.06);
+      if (chorus && beat % 2 === 0) this.bell(at(beat, i + 9), note - 12, 0.4, 0.14);
+    });
+    // falling snow: the chord picked note by note, an octave up and barely there
+    const long = tune.length <= 2;
+    if (chorus || rest || opening || long) {
+      for (let i = 0; i < 8; i++) {
+        const [, notes] = chords[Math.floor((i / 8) * chords.length)];
+        this.bell(at(i / 2, 20 + i), notes[[0, 2, 1, 3][i % 4] % notes.length] + 12, long ? 0.26 : 0.17, i % 2 ? 0.3 : -0.3);
+      }
+    }
+    if (!opening || n >= 2) {
+      for (let i = 0; i < 8; i++) this.jingle(at(i / 2, 30 + i), i % 2 ? 0.26 : i % 4 === 2 ? 0.8 : 0.5);
+    }
+    if (chorus || (verse && k >= 4) || (rest && k >= 20)) for (const beat of [1, 3]) this.snap(at(beat, 40 + beat), chorus ? 0.8 : 0.6);
+  }
+
+  // The last bar of a clip: home, and a handful of bells going up.
+  close(t: number) {
+    const [root, notes] = CHORDS.F;
+    this.strings(t, notes, BAR * 0.7, 1);
+    this.bass(t, root, BAR * 0.8, 1);
+    notes.forEach((m, i) => this.key(t + i * 0.045, m, 0.9, BAR));
+    this.bell(t, 77, 1);
+    [81, 84, 86, 89, 93].forEach((m, i) => this.bell(t + BEAT * (1 + i / 3), m, 0.62 - i * 0.05, -0.2 + i * 0.1));
+    this.jingle(t, 0.8);
+    this.jingle(t + BEAT * 8 / 3, 0.7);
+  }
+}
+
+export type Fx = 'reveal' | 'right' | 'wrong' | 'tick';
+const VOLUME = 0.62; // about -22 LUFS: under a conversation, not over it
+// How fresh the beat is at a moment: 1 on it and fading.
+export const pulseAt = (t: number) => Math.exp(-(t % BEAT) * 4.5);
 
 export class RecapMusic {
   private ctx: AudioContext;
   private master: GainNode;
-  private bus: DynamicsCompressorNode;
-  private duck: GainNode; // dips the bass and the chords under every kick
-  private delay: DelayNode;
-  private reverb: ConvolverNode;
-  private noise: AudioBuffer;
+  private door: GainNode; // opened at the start, so that the music comes in out of silence
+  private band: Band;
   private timer: number | null = null;
-  private step = 0; // sixteenths since the start
-  private nextAt = 0; // when the next one plays, by the clock of the AudioContext
+  private bar = 0; // the next one to plan
+  private left = Infinity; // how many are left to play, the closing one included
+  private nextAt = 0; // when it begins, by the clock of the AudioContext
   private startedAt = 0;
   private muted = false;
-  private volume = 0.8;
-  readonly stream: MediaStream | null = null; // set when recording: the track goes into a video, not the speakers
   private capture = false;
+  private rung = 0;
+  private volume = VOLUME;
+  readonly stream: MediaStream | null = null; // set when recording: the music goes into a video, not the speakers
 
   constructor(opts: { capture?: boolean } = {}) {
-    const Ctx = window.AudioContext ?? (window as any).webkitAudioContext;
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new Ctx();
     const c = this.ctx;
     this.master = c.createGain();
-    if (opts.capture) this.volume = 0.66; // a file has no volume knob: leave headroom for the hits
     this.master.gain.value = this.volume;
-    this.bus = c.createDynamicsCompressor();
-    this.bus.threshold.value = -14;
-    this.bus.ratio.value = 4;
-    this.bus.attack.value = 0.004;
-    this.bus.release.value = 0.12;
-    this.bus.connect(this.master);
     if (opts.capture) {
       this.capture = true;
       const dest = c.createMediaStreamDestination();
       this.master.connect(dest);
       this.stream = dest.stream;
     } else this.master.connect(c.destination);
-    this.duck = c.createGain();
-    this.duck.connect(this.bus);
-
-    this.delay = c.createDelay(1);
-    this.delay.delayTime.value = BEAT * 0.75;
-    const fb = c.createGain();
-    fb.gain.value = 0.32;
-    const tone = c.createBiquadFilter();
-    tone.type = 'lowpass';
-    tone.frequency.value = 3200;
-    this.delay.connect(tone).connect(fb).connect(this.delay);
-    const wet = c.createGain();
-    wet.gain.value = 0.35;
-    tone.connect(wet).connect(this.duck);
-
-    this.reverb = c.createConvolver();
-    this.reverb.buffer = this.impulse(1.8);
-    const rv = c.createGain();
-    rv.gain.value = 0.22;
-    this.reverb.connect(rv).connect(this.bus);
-
-    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    this.door = c.createGain();
+    this.door.connect(this.master);
+    this.band = new Band(c, this.door);
   }
 
-  get bpm() {
-    return BPM;
-  }
-
-  // From the beginning. Call it from a click: browsers allow sound only after one.
-  // fromBar skips part of the build-up: from bar 2 the drop comes after two bars.
-  async start(fromBar = 0) {
+  // From the beginning, or from a bar of it: the song itself starts at bar 4. Given how many bars to play, it
+  // comes home in the last of them. Call it from a click: browsers allow sound only after one.
+  async start(from = 0, bars = Infinity) {
     await this.ctx.resume().catch(() => {});
-    this.step = fromBar * 16;
-    this.startedAt = this.ctx.currentTime + 0.06;
+    this.bar = from;
+    this.left = bars;
+    this.startedAt = this.ctx.currentTime + 0.08;
     this.nextAt = this.startedAt;
+    this.door.gain.setValueCurveAtTime(new Float32Array(RISE), this.startedAt, from ? 1.3 : 0.3);
     this.run();
   }
 
@@ -107,7 +375,7 @@ export class RecapMusic {
   async resume() {
     await this.ctx.resume().catch(() => {});
     if (this.timer === null && this.startedAt) {
-      // the clock of the AudioContext stood still during the pause too, so the track goes on from the same place
+      // the clock of the AudioContext stood still during the pause too, so the music goes on from the same place
       this.nextAt = Math.max(this.nextAt, this.ctx.currentTime + 0.03);
       this.run();
     }
@@ -117,7 +385,7 @@ export class RecapMusic {
     this.muted = m;
     const t = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(t);
-    this.master.gain.setTargetAtTime(m ? 0 : this.volume, t, 0.05);
+    this.master.gain.setTargetAtTime(m ? 0 : this.volume, t, 0.08);
   }
 
   get isMuted() {
@@ -128,13 +396,11 @@ export class RecapMusic {
     return this.timer !== null && this.ctx.state === 'running';
   }
 
-  // How hard the kick is hitting right now: 1 on the beat and fading fast after it. The pictures pulse with it.
+  // How fresh the beat is: 1 on it and fading. The ornaments breathe with it.
   pulse() {
     if (!this.running || this.muted) return 0;
     const t = this.elapsed();
-    if (t < 0) return 0;
-    const into = t % BEAT;
-    return Math.exp(-into * 9);
+    return t < 0 ? 0 : pulseAt(t);
   }
 
   // Seconds since the first beat, by the audio clock; the speakers' delay counted in when they play it.
@@ -155,309 +421,68 @@ export class RecapMusic {
     void this.ctx.close().catch(() => {});
   }
 
-  // Short sounds over the track: a number revealed, a right and a wrong answer to a question.
-  fx(kind: 'reveal' | 'right' | 'wrong') {
+  // Small sounds over the music, out of the same bells: a page turning up its number, a right and a wrong
+  // answer, and a round of a battle, each a step higher than the one before.
+  fx(kind: Fx) {
     if (this.muted || this.ctx.state !== 'running') return;
-    const c = this.ctx;
-    const t = c.currentTime + 0.01;
-    if (kind === 'reveal') {
-      // a whoosh up and a low thump
-      const src = c.createBufferSource();
-      src.buffer = this.noise;
-      const bp = c.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = 1.4;
-      bp.frequency.setValueAtTime(500, t);
-      bp.frequency.exponentialRampToValueAtTime(6000, t + 0.22);
-      const g = c.createGain();
-      this.env(g, t, 0.3, 0.16, 0.12);
-      src.connect(bp).connect(g).connect(this.bus);
-      src.start(t, Math.random() * 0.4, 0.35);
-      const o = c.createOscillator();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(120, t + 0.2);
-      o.frequency.exponentialRampToValueAtTime(38, t + 0.6);
-      const og = c.createGain();
-      og.gain.value = 0;
-      this.env(og, t + 0.2, 0.7, 0.004, 0.45);
-      o.connect(og).connect(this.bus);
-      o.start(t + 0.19);
-      o.stop(t + 0.75);
-      return;
-    }
-    if (kind === 'right') {
-      // a bright ding up the chord, with an echo
-      [n(7), n(12), n(19)].forEach((f, i) => {
-        const at = t + i * 0.075;
-        const o = c.createOscillator();
-        o.type = 'triangle';
-        o.frequency.value = f;
-        const g = c.createGain();
-        g.gain.value = 0;
-        this.env(g, at, 0.22, 0.004, 0.36);
-        o.connect(g);
-        g.connect(this.bus);
-        g.connect(this.delay);
-        o.start(at);
-        o.stop(at + 0.42);
-      });
-      return;
-    }
-    // wrong: two short dull buzzes going down
-    [0, 0.16].forEach((d, i) => {
-      const at = t + d;
-      const o = c.createOscillator();
-      o.type = 'square';
-      o.frequency.setValueAtTime(i ? 150 : 190, at);
-      o.frequency.exponentialRampToValueAtTime(i ? 95 : 140, at + 0.14);
-      const lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 900;
-      const g = c.createGain();
-      g.gain.value = 0;
-      this.env(g, at, 0.2, 0.004, 0.13);
-      o.connect(lp).connect(g).connect(this.bus);
-      o.start(at);
-      o.stop(at + 0.18);
-    });
+    const t = this.ctx.currentTime + 0.01;
+    chime(this.band, kind, t, this.rung);
+    this.rung = kind === 'tick' ? this.rung + 1 : kind === 'reveal' ? (this.rung + 1) % 4 : this.rung;
   }
 
   private run() {
-    this.timer = window.setInterval(() => this.schedule(), TICK_MS);
-    this.schedule();
+    this.timer = window.setInterval(() => this.plan(), TICK_MS);
+    this.plan();
   }
 
-  private schedule() {
-    const horizon = this.ctx.currentTime + LOOKAHEAD;
-    while (this.nextAt < horizon) {
-      this.play(this.step, this.nextAt);
-      this.step++;
-      this.nextAt += STEP;
+  private plan() {
+    while (this.left > 0 && this.nextAt < this.ctx.currentTime + AHEAD) {
+      if (this.left === 1) this.band.close(this.nextAt);
+      else this.band.bar(this.bar, this.nextAt);
+      this.bar++;
+      this.left--;
+      this.nextAt += BAR;
     }
-  }
-
-  private play(step: number, t: number) {
-    const s16 = step % 16;
-    const barAbs = Math.floor(step / 16);
-    const intro = barAbs < INTRO_BARS;
-    const bar = intro ? barAbs : INTRO_BARS + ((barAbs - INTRO_BARS) % LOOP_BARS);
-    const chord = CHORDS[bar % 4];
-    const phrase = (bar - INTRO_BARS) % 8; // a phrase is 8 bars
-    const beat = s16 % 4 === 0;
-
-    // the kick on every beat from the second bar, with half a bar of silence before the drop
-    const preDrop = barAbs === INTRO_BARS - 1;
-    if (beat && barAbs > 0 && !(preDrop && s16 >= 8)) {
-      this.kick(t);
-      if (!intro) this.pump(t);
-    }
-    // the clap on 2 and 4
-    if ((s16 === 4 || s16 === 12) && !(preDrop && s16 >= 8)) this.clap(t, intro ? 0.6 : 1);
-    // hats: open on the off beats, closed on the eighths of the build-up and the sixteenths after the drop
-    if (s16 % 4 === 2) this.hat(t, true, intro ? 0.22 : 0.3);
-    else if (!intro) this.hat(t, false, s16 % 2 ? 0.07 : 0.11);
-    else if (s16 % 2 === 0) this.hat(t, false, 0.09);
-    // the bass between the beats, the way house music does it
-    if (!intro && s16 % 4 === 2) this.bass(t, chord.bass, STEP * 1.7);
-    if (!intro && s16 === 15 && bar % 2) this.bass(t, chord.bass * 2, STEP * 0.8);
-    // chord stabs, off the beat: 0, 3, 6, 10
-    if ([0, 3, 6, 10].includes(s16)) this.stab(t, chord.pad, intro ? 0.085 : 0.1);
-    // the arpeggio: all through the build-up, then in the second half of every phrase
-    if (intro || phrase >= 4) {
-      const deg = ARP[s16];
-      this.pluck(t, chord.pad[deg] * 2, intro ? 0.09 : 0.06);
-    }
-    // rising noise before the drop, a crash on it and at the start of every phrase
-    if (preDrop && s16 === 0) this.riser(t, BEAT * 4);
-    if (!intro && phrase === 0 && s16 === 0) this.crash(t);
-  }
-
-  private env(g: GainNode, t: number, peak: number, attack: number, decay: number) {
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-  }
-
-  private kick(t: number) {
-    const c = this.ctx;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(150, t);
-    o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
-    this.env(g, t, 1, 0.002, 0.32);
-    o.connect(g).connect(this.bus);
-    o.start(t);
-    o.stop(t + 0.4);
-    // a click at the front, so the kick is heard on a phone's speaker too
-    const click = c.createBufferSource();
-    click.buffer = this.noise;
-    const hp = c.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 1500;
-    const cg = c.createGain();
-    this.env(cg, t, 0.25, 0.001, 0.015);
-    click.connect(hp).connect(cg).connect(this.bus);
-    click.start(t, Math.random() * 0.5, 0.03);
-  }
-
-  private pump(t: number) {
-    const g = this.duck.gain;
-    g.setValueAtTime(0.25, t);
-    g.linearRampToValueAtTime(1, t + BEAT * 0.55);
-  }
-
-  private clap(t: number, k = 1) {
-    const c = this.ctx;
-    const src = c.createBufferSource();
-    src.buffer = this.noise;
-    const bp = c.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1500;
-    bp.Q.value = 0.9;
-    const g = c.createGain();
-    // three quick bursts, like real hands
-    g.gain.setValueAtTime(0.0001, t);
-    for (let i = 0; i < 3; i++) {
-      g.gain.setValueAtTime(0.55 * k, t + i * 0.009);
-      g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.009 + 0.008);
-    }
-    g.gain.setValueAtTime(0.45 * k, t + 0.027);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-    src.connect(bp).connect(g);
-    g.connect(this.bus);
-    g.connect(this.reverb);
-    src.start(t, Math.random() * 0.5, 0.25);
-  }
-
-  private hat(t: number, open: boolean, level: number) {
-    const c = this.ctx;
-    const src = c.createBufferSource();
-    src.buffer = this.noise;
-    const hp = c.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = open ? 7000 : 8500;
-    const g = c.createGain();
-    this.env(g, t, level, 0.001, open ? 0.16 : 0.035);
-    src.connect(hp).connect(g).connect(this.bus);
-    src.start(t, Math.random() * 0.5, open ? 0.2 : 0.06);
-  }
-
-  private bass(t: number, f: number, len: number) {
-    const c = this.ctx;
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.Q.value = 6;
-    lp.frequency.setValueAtTime(1400, t);
-    lp.frequency.exponentialRampToValueAtTime(220, t + len);
-    const g = c.createGain();
-    this.env(g, t, 0.34, 0.004, len);
-    for (const [type, det] of [
-      ['sawtooth', -7],
-      ['sawtooth', 7],
-      ['square', 0],
-    ] as const) {
-      const o = c.createOscillator();
-      o.type = type;
-      o.frequency.value = type === 'square' ? f / 2 : f;
-      o.detune.value = det;
-      o.connect(lp);
-      o.start(t);
-      o.stop(t + len + 0.05);
-    }
-    lp.connect(g).connect(this.duck);
-  }
-
-  private stab(t: number, notes: number[], level: number) {
-    const c = this.ctx;
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(5200, t);
-    lp.frequency.exponentialRampToValueAtTime(900, t + 0.22);
-    const g = c.createGain();
-    this.env(g, t, level, 0.005, 0.24);
-    for (const f of notes)
-      for (const det of [-12, 0, 12]) {
-        const o = c.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.value = f;
-        o.detune.value = det;
-        o.connect(lp);
-        o.start(t);
-        o.stop(t + 0.32);
-      }
-    lp.connect(g);
-    g.connect(this.duck);
-    g.connect(this.reverb);
-  }
-
-  private pluck(t: number, f: number, level: number) {
-    const c = this.ctx;
-    const o = c.createOscillator();
-    o.type = 'triangle';
-    o.frequency.value = f;
-    const o2 = c.createOscillator();
-    o2.type = 'square';
-    o2.frequency.value = f * 2;
-    const g2 = c.createGain();
-    g2.gain.value = 0.25;
-    const g = c.createGain();
-    this.env(g, t, level, 0.003, 0.14);
-    o.connect(g);
-    o2.connect(g2).connect(g);
-    g.connect(this.duck);
-    g.connect(this.delay);
-    o.start(t);
-    o2.start(t);
-    o.stop(t + 0.2);
-    o2.stop(t + 0.2);
-  }
-
-  private riser(t: number, len: number) {
-    const c = this.ctx;
-    const src = c.createBufferSource();
-    src.buffer = this.noise;
-    src.loop = true;
-    const bp = c.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 2;
-    bp.frequency.setValueAtTime(400, t);
-    bp.frequency.exponentialRampToValueAtTime(7000, t + len);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.28, t + len);
-    g.gain.setValueAtTime(0.0001, t + len + 0.01);
-    src.connect(bp).connect(g).connect(this.bus);
-    src.start(t);
-    src.stop(t + len + 0.05);
-  }
-
-  private crash(t: number) {
-    const c = this.ctx;
-    const src = c.createBufferSource();
-    src.buffer = this.noise;
-    src.loop = true;
-    const hp = c.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 4000;
-    const g = c.createGain();
-    this.env(g, t, 0.22, 0.002, 1.6);
-    src.connect(hp).connect(g);
-    g.connect(this.bus);
-    g.connect(this.reverb);
-    src.start(t);
-    src.stop(t + 1.7);
-  }
-
-  private impulse(seconds: number) {
-    const c = this.ctx;
-    const len = Math.floor(c.sampleRate * seconds);
-    const buf = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
-    }
-    return buf;
   }
 }
 
+export interface Chime {
+  kind: Fx;
+  at: number; // seconds
+}
+// The music of a clip all at once, faster than it plays: from a bar on, home in the last one, and away.
+export function renderMusic(total: number, from: number, bars: number, chimes: Chime[], rate: number): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(2, Math.ceil(total * rate), rate);
+  const master = c.createGain();
+  master.gain.setValueAtTime(VOLUME, 0);
+  master.gain.setValueAtTime(VOLUME, total - 1.3);
+  master.gain.linearRampToValueAtTime(0, total - 0.05);
+  master.connect(c.destination);
+  const door = c.createGain();
+  door.gain.setValueCurveAtTime(new Float32Array(RISE), 0, from ? 1.3 : 0.3);
+  door.connect(master);
+  const band = new Band(c, door);
+  for (let i = 0; i < bars; i++) {
+    if (i === bars - 1) band.close(i * BAR);
+    else band.bar(from + i, i * BAR);
+  }
+  chimes.forEach((x, n) => chime(band, x.kind, x.at + 0.01, n));
+  return c.startRendering();
+}
+
+function chime(b: Band, kind: Fx, t: number, n = 0) {
+  if (kind === 'reveal') {
+    const from = [0, 2, 1, 3][n % 4];
+    [0, 1, 3].forEach((s, i) => b.bell(t + i * 0.085, STEPS[from + s], 0.4 + i * 0.06, -0.2 + i * 0.2));
+    b.jingle(t + 0.17, 0.5);
+  } else if (kind === 'tick') {
+    b.bell(t, STEPS[Math.min(n, STEPS.length - 1)], 0.8);
+    b.jingle(t, 0.7);
+  } else if (kind === 'right') {
+    [84, 89, 93].forEach((m, i) => b.bell(t + i * 0.1, m, 0.8, -0.15 + i * 0.15));
+    b.jingle(t + 0.2, 0.9);
+    b.jingle(t + 0.38, 0.6);
+  } else {
+    [60, 57, 53].forEach((m, i) => b.key(t + i * 0.16, m, 1.3 - i * 0.1, 0.22));
+  }
+}

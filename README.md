@@ -2,7 +2,7 @@
 
 [![The live site is this code](https://github.com/Kepochnik/postmortem/actions/workflows/check.yml/badge.svg)](https://github.com/Kepochnik/postmortem/actions/workflows/check.yml)
 
-Postmortem turns a year of your posts on X into about twenty animated cards, with pictures and a video to share at the end. It is free, there is no sign-in, and your posts stay in your browser.
+Postmortem turns a year of your posts on X into about twenty animated cards, with pictures and a video to share at the end, and lets you put your year against a friend's. It is free, there is no sign-in, and your posts stay in your browser.
 
 Open it at **https://xpostmortem.vercel.app**, or look at [a real report](https://xpostmortem.vercel.app/kepochnik) first.
 
@@ -17,11 +17,12 @@ Your posts are read on your device and kept in the storage of your own browser, 
 | You make a report | The address of your profile picture, so it can be drawn into the images | Our server, `/api/img` |
 | You make a report from X Analytics files | Your handle and the numbers of up to three of your posts, to find your name | Our server, `/api/name`, which asks X's public oEmbed service |
 | You paste a link into Post to picture | The number of that post | Our server, `/api/post`, which asks the same service |
+| You paste a battle link that X has shortened | That short link | Our server, `/api/link`, which asks X where it leads |
 | You set a reminder in Apple Calendar | The time it should ring | Our server, `/api/remind.ics` |
 | A picture needs someone's face | The handles of the people you talk to most, of the author of a post you make a picture of, or your own when the report comes from X Analytics files | [unavatar.io](https://unavatar.io), asked by your browser |
 | You open a page | Its address, without cookies | Vercel Web Analytics |
 
-The faces themselves load from `pbs.twimg.com`, where X keeps them. A challenge link is the one thing that carries your numbers: your handle, name, picture and headline numbers are written in the link itself, and whoever opens it can see them.
+The faces themselves load from `pbs.twimg.com`, where X keeps them. A challenge link is the one thing that carries your numbers: your handle, name, picture and headline numbers are written in the link itself, and whoever opens it can see them. The challenge links you open are kept in your own browser, for the table on your battle page.
 
 ## How to check it
 
@@ -56,6 +57,12 @@ Then open http://localhost:8790.
 | Bookmark | Two minutes on a computer | The posts of this year with their views, unless X's reading limit stops the page on the way |
 | X Analytics | A minute, with Premium | Views for every day of the year and the posts of the last few weeks |
 
+## Battles
+
+Your [challenge link](https://xpostmortem.vercel.app/battle) puts your year against the year of whoever opens it. They go seven rounds: views, posts, likes, likes per 1,000 views, likes on the best post, the longest streak and the days with a post. Followers do not count, so a small account can take a big one.
+
+Everyone who answers with a link of their own joins one table on your battle page, and three of you make a cup with a picture to post. The server keeps no list of battles, because the links carry the numbers and the table is in your browser.
+
 ## Tools
 
 The [tools](https://xpostmortem.vercel.app/tools) work on the same posts for the rest of the year:
@@ -69,8 +76,9 @@ The [tools](https://xpostmortem.vercel.app/tools) work on the same posts for the
 
 ## Where things are
 
-- `shared/` works everything out from the posts, with tests next to the code: the numbers (`stats.ts`), the jokes (`fun.ts`), the readers of the archive, the bookmark's data and the X Analytics files (`archive.ts`, `xpage.ts`, `analytics.ts`) and what the tools find (`search.ts`, `insight.ts`, `cleanup.ts`, `voice.ts`)
-- `web/src/` draws it: the pages (`main.ts`, `tools.ts`), the cards (`cards.ts`, on the drawing kit in `kit.ts`), the player, the share pictures and the video (`finale.ts`), the music (`music.ts`) and the snow (`snow.ts`)
+- `shared/` works everything out from the posts, with tests next to the code: the numbers (`stats.ts`), the jokes (`fun.ts`), the battles and their links (`battle.ts`, `challenge.ts`), the readers of the archive, the bookmark's data and the X Analytics files (`archive.ts`, `xpage.ts`, `analytics.ts`), what the tools find (`search.ts`, `insight.ts`, `cleanup.ts`, `voice.ts`) and the MP4 files the clips are saved in (`mp4.ts`)
+- `web/src/` draws it: the pages (`main.ts`, `battles.ts`, `tools.ts`), the cards (`cards.ts`, on the drawing kit in `kit.ts`), the player, the share pictures (`finale.ts`, and `duel.ts` for battles), the clips (`film.ts`), the music, which is played by code (`music.ts`), and the snow (`snow.ts`)
+- `art/` has the Blender scripts behind the balloons, ornaments and snow of the cards. The finished pictures are in `web/src/art`, and those for the link previews in `server/art`
 - `server/` answers the requests from the table above and draws the link previews (`og.ts`)
 - `scripts/` builds the site for Vercel and checks the live one
 
@@ -78,7 +86,7 @@ What reaches the server is also told to visitors in the Privacy sheet (`privacyS
 
 `npm run check` checks the types and `npm test` runs the tests. A few addresses help while drawing:
 
-- `/?sheet=name&demo=1` lays out every card of a made-up account; add `&only=3,4&h=800` for some of them bigger, or `&fin=1` for the share pictures
+- `/?sheet=name&demo=1` lays out every card of a made-up account; add `&only=3,4&h=800` for some of them bigger, `&fin=1` for the share pictures, or `&duel=1` for those of battles
 - `/?guide=now` (or `archive`, `analytics`) shows a film from the front page frame by frame
 - with `DEMO=1` the server makes up a year for any handle
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRecap, num, readCount } from './stats.ts';
 import { demoDataset } from './demo.ts';
-import { battle } from './fun.ts';
+import { battle } from './battle.ts';
 import type { Dataset, Tweet } from './types.ts';
 
 const tw = (over: Partial<Tweet>): Tweet => ({
@@ -18,6 +18,9 @@ test('num formats like a timeline', () => {
   assert.equal(num(999), '999');
   assert.equal(num(12_345), '12.3K');
   assert.equal(num(3_000_000), '3M');
+  assert.equal(num(999_400), '999K');
+  assert.equal(num(999_900), '1M');
+  assert.equal(num(999_900_000), '1B');
 });
 
 test('counts kinds, totals and people', () => {

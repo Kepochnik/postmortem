@@ -1,8 +1,8 @@
 // Titles, awards and one-liners that work without AI. Everything is picked from the numbers,
 // and the pick is stable for a given account (seeded by the handle), so a reload shows the same joke.
 // Every line is one plain sentence with no full stop at the end: the cards print them on their own.
-import type { BattleRound, Fighter, Recap } from './types.ts';
-import { MONTHS, WEEKDAYS, clockLabel, dayToDate, hourLabel, num, type RecapBase } from './stats.ts';
+import type { Recap } from './types.ts';
+import { WEEKDAYS, clockLabel, dayToDate, hourLabel, num, type RecapBase } from './stats.ts';
 import { peakDay } from './analytics.ts';
 
 function seed(s: string): number {
@@ -241,20 +241,4 @@ function smallJokes(r: RecapBase): Record<string, string> {
     out.first = day === 0 && r.firstAt < 120 ? 'The fireworks were still going' : day <= 2 ? 'Barely a day of rest' : `The year was ${day} days old before you said a word`;
   }
   return out;
-}
-
-// Battle: seven rounds, the higher number wins each.
-export function battle(a: Fighter, b: Fighter): { rounds: BattleRound[]; a: number; b: number } {
-  const rounds: BattleRound[] = [];
-  const r = (name: string, va: number, vb: number, fmt: (v: number) => string = num) => {
-    rounds.push({ name, a: fmt(va), b: fmt(vb), win: va === vb ? 'tie' : va > vb ? 'a' : 'b' });
-  };
-  r('Posts', a.posts, b.posts);
-  r('Views', a.views, b.views);
-  r('Likes', a.likes, b.likes);
-  r('Likes per post', a.avgLikes, b.avgLikes, (v) => (v >= 100 ? num(v) : v.toFixed(1)));
-  r('Biggest hit', a.top[0]?.likes ?? 0, b.top[0]?.likes ?? 0);
-  r('Longest streak', a.streak, b.streak, (v) => `${v}d`);
-  r('Active days', a.activeDays, b.activeDays);
-  return { rounds, a: rounds.filter((x) => x.win === 'a').length, b: rounds.filter((x) => x.win === 'b').length };
 }

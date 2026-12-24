@@ -1,6 +1,7 @@
 // Link previews: the 1200×630 picture X shows under a link to the site or to a challenge, plus the
 // home-screen icon. Laid out with satori (to SVG) and drawn with resvg (to PNG), in the site's look:
-// ink, white and one red, Inter Tight. Loaded only when a picture is asked for.
+// ink, white and one red, Inter Tight. The ornaments and balloons in them are pictures from server/art, put
+// together by art/links.py. Loaded only when a picture is asked for.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,18 +12,20 @@ import { num } from '../shared/stats.ts';
 import type { Tool, ToolId } from '../shared/tools.ts';
 import { X_PICTURES, pictureAt } from './picture.ts';
 
-// Files the pictures need: copied next to the Vercel function by scripts/build-vercel.ts, read from
-// node_modules everywhere else.
+// Files the pictures made on demand need: copied next to the Vercel function by scripts/build-vercel.ts,
+// read from where they are everywhere else.
 export const OG_FILES: Record<string, string> = {
   'inter-tight-500.woff': 'node_modules/@fontsource/inter-tight/files/inter-tight-latin-500-normal.woff',
   'inter-tight-ext-500.woff': 'node_modules/@fontsource/inter-tight/files/inter-tight-latin-ext-500-normal.woff',
   'inter-tight-700.woff': 'node_modules/@fontsource/inter-tight/files/inter-tight-latin-700-normal.woff',
   'inter-tight-800.woff': 'node_modules/@fontsource/inter-tight/files/inter-tight-latin-800-normal.woff',
   'resvg.wasm': 'node_modules/@resvg/resvg-wasm/index_bg.wasm',
+  'challenge.jpg': 'server/art/challenge.jpg',
+  'glass.png': 'server/art/glass.png',
 };
 const here = path.dirname(fileURLToPath(import.meta.url));
 const bundled = process.env.POSTMORTEM_BUNDLE === '1';
-const file = (name: string) => (bundled ? path.join(here, 'og', name) : path.join(here, '..', OG_FILES[name]));
+const file = (name: string) => (bundled ? path.join(here, 'og', name) : path.join(here, '..', OG_FILES[name] ?? `server/art/${name}`));
 
 const INK = '#0B0B0C';
 const WHITE = '#FFFFFF';
@@ -36,6 +39,18 @@ interface Node {
 }
 const box = (style: Style, ...children: (Node | string)[]): Node => ({ type: 'div', props: { style: { display: 'flex', ...style }, children } });
 const line = (style: Style, text: string): Node => ({ type: 'div', props: { style: { display: 'flex', ...style }, children: text } });
+const at = (src: string, left: number, top: number, width: number, height: number, style: Style = {}): Node => ({
+  type: 'img',
+  props: { src, width, height, style: { position: 'absolute', left, top, width, height, ...style } },
+});
+// A line of text around x, its box beginning at y.
+const mid = (x: number, y: number, width: number, style: Style, text: string) => line({ position: 'absolute', left: x - width / 2, top: y, width, justifyContent: 'center', lineHeight: 1, ...style }, text);
+// The size a line of extra-bold type fits `width` at, by about how wide its letters are: satori does not
+// shrink a line by itself.
+const ems = (s: string) => [...s].reduce((a, ch) => a + (/[W@]/.test(ch) ? 1.02 : /[Mmw]/.test(ch) ? 0.88 : /[A-Z]/.test(ch) ? 0.7 : /[iIl1jtfr.,]/.test(ch) ? 0.38 : 0.6), 0);
+const fit = (s: string, size: number, width: number) => Math.min(size, Math.floor(width / ems(s)));
+// A picture out of server/art, ready to go into another one.
+const art = async (name: string) => `data:image/${name.endsWith('.png') ? 'png' : 'jpeg'};base64,${(await readFile(file(name))).toString('base64')}`;
 
 let wasm: Promise<void> | null = null;
 let fonts: Promise<{ name: string; data: Buffer; weight: 500 | 700 | 800; style: 'normal' }[]> | null = null;
@@ -62,21 +77,43 @@ const frame = (...children: Node[]) =>
   box({ width: 1072, height: 514, background: INK, color: WHITE, fontFamily: 'Inter Tight, Inter Tight Ext', position: 'relative', padding: '58px 64px', flexDirection: 'column', justifyContent: 'space-between' }, ...children);
 const logo = () => line({ fontSize: 34, fontWeight: 800, letterSpacing: -1.2 }, 'postmortem');
 
-// The picture under a link to the site itself.
-export function siteCard(year: number, host: string): Promise<Buffer> {
-  const big = { fontSize: 116, fontWeight: 800, letterSpacing: -5, lineHeight: 1 };
-  return png(
-    frame(
-      box(
-        { position: 'absolute', left: 764, top: 100, width: 560, height: 560, borderRadius: 560, background: RED, alignItems: 'center' },
-        line({ fontSize: 132, fontWeight: 800, letterSpacing: -6, color: INK, marginLeft: 70 }, String(year)),
-      ),
-      box({ justifyContent: 'space-between', alignItems: 'center' }, logo(), line({ fontSize: 26, fontWeight: 700, color: GREY }, host)),
-      box({ flexDirection: 'column' }, line(big, 'Your year'), line(big, 'on X,'), line({ ...big, color: RED }, 'examined')),
-      line({ fontSize: 28, fontWeight: 500, color: GREY, width: 600, lineHeight: 1.35 }, 'We read every post from your year and turn it into about twenty cards, for free'),
-    ),
-    1200,
-    630,
+// The pictures of the reports and the battles: a photographed background and the words over it. The name
+// stands on the snow at the right, because X lays its own label over the bottom left corner.
+const poster = (...children: Node[]) => png(box({ width: 1200, height: 630, position: 'relative', background: INK, color: WHITE, fontFamily: 'Inter Tight, Inter Tight Ext' }, ...children, line({ position: 'absolute', right: 50, top: 583, fontSize: 30, fontWeight: 800, letterSpacing: -1.1, lineHeight: 1, color: INK }, 'postmortem')), 1200, 630);
+
+// The digits as they were cut out, by width and height.
+const DIGITS: [number, number][] = [[199, 249], [112, 259], [203, 230], [184, 249], [197, 252], [181, 247], [186, 246], [182, 256], [190, 249], [185, 250]];
+
+// The picture under a link to the site itself: the year in foil balloons, two digits a row.
+export async function siteCard(year: number): Promise<Buffer> {
+  const big = { position: 'absolute', left: 60, fontSize: 118, fontWeight: 800, letterSpacing: -5.4, lineHeight: 1 };
+  const y = String(year).split('').map(Number);
+  const rows = [y.slice(0, 2), y.slice(2)].flatMap((row, i) => {
+    const wide = row.reduce((a, d) => a + DIGITS[d][0], 8);
+    let x = 918 - wide / 2;
+    return row.map((d) => {
+      const [w, h] = DIGITS[d];
+      x += w + 8;
+      return { d, x: x - w - 8, y: (i ? 566 : 300) - h, w, h };
+    });
+  });
+  return poster(
+    at(await art('field.jpg'), 0, 0, 1200, 630),
+    ...(await Promise.all(rows.map(async (q) => at(await art(`${q.d}.png`), q.x, q.y, q.w, q.h)))),
+    at(await art('drift.png'), 0, 480, 1200, 150),
+    line({ ...big, top: 66 }, 'Your year'),
+    line({ ...big, top: 178 }, 'on X,'),
+    line({ ...big, top: 290, color: RED }, 'examined'),
+    line({ position: 'absolute', left: 62, top: 432, width: 540, fontSize: 30, fontWeight: 500, color: GREY, lineHeight: 1.35 }, 'We read every post from your year and turn it into about twenty cards, for free'),
+  );
+}
+
+// The picture under a link to the page of the battles.
+export async function battleCard(year: number): Promise<Buffer> {
+  return poster(
+    at(await art('battle.jpg'), 0, 0, 1200, 630),
+    mid(600, 352, 1180, { fontSize: 98, fontWeight: 800, letterSpacing: -4.5 }, `Whose ${year} was bigger?`),
+    mid(600, 476, 1000, { fontSize: 34, fontWeight: 500, color: GREY }, 'Send a friend your link and go seven rounds'),
   );
 }
 
@@ -132,7 +169,8 @@ async function picture(url: string): Promise<string> {
   const big = url.replace(/_(normal|bigger|mini|200x200)(\.\w+)$/i, '_400x400$2');
   for (const u of big === url ? [url] : [big, url]) {
     const p = await pictureAt(u, X_PICTURES, 2_000_000, 5000);
-    if (p && /^image\/(jpeg|png|webp)$/.test(p.type)) return `data:${p.type};base64,${p.body.toString('base64')}`;
+    // (resvg draws no webp: a letter is better than an empty ball)
+    if (p && /^image\/(jpeg|png)$/.test(p.type)) return `data:${p.type};base64,${p.body.toString('base64')}`;
   }
   return '';
 }
@@ -140,34 +178,31 @@ async function picture(url: string): Promise<string> {
 // Letters the fonts carry: Latin with its accents. Emoji and other scripts are left out of the picture.
 const latin = (s: string) => s.replace(/[^ -ɏ]/g, '').replace(/\s+/g, ' ').trim();
 
-// The picture under a challenge link: who sent it and the numbers to beat.
-export async function challengeCard(c: Challenge, host: string): Promise<Buffer> {
+// The picture under a challenge link: who sent it, an empty place for whoever reads it, and three numbers to
+// beat.
+export async function challengeCard(c: Challenge): Promise<Buffer> {
   const pic = c.i ? await picture(c.i) : '';
-  const face: Node = pic
-    ? { type: 'img', props: { src: pic, width: 190, height: 190, style: { width: 190, height: 190, borderRadius: 190, objectFit: 'cover' } } }
-    : box({ width: 190, height: 190, borderRadius: 190, background: RED, alignItems: 'center', justifyContent: 'center' }, line({ fontSize: 96, fontWeight: 800, color: INK }, (latin(c.n)[0] || c.h[0]).toUpperCase()));
-  const name = latin(c.n) || '@' + c.h;
-  const diag = latin(c.t);
-  const head = { fontSize: c.h.length > 12 ? 62 : 70, fontWeight: 800, letterSpacing: -2.6, lineHeight: 1.04 };
-  const second: [string, string] = c.v > 0 ? [num(c.v), 'views'] : [String(c.a), 'likes a post'];
-  const stat = (value: string, label: string) =>
-    box({ flexDirection: 'column', marginRight: 64 }, line({ fontSize: 64, fontWeight: 800, letterSpacing: -2.4, lineHeight: 1 }, value), line({ fontSize: 22, fontWeight: 500, color: GREY, marginTop: 8 }, label));
-  return png(
-    frame(
-      box({ justifyContent: 'space-between', alignItems: 'center' }, logo(), line({ fontSize: 24, fontWeight: 700, color: GREY }, `A challenge for ${c.y}`)),
-      box(
-        { flexDirection: 'column' },
-        box({ alignItems: 'center' }, face, box({ flexDirection: 'column', marginLeft: 40 }, line(head, '@' + c.h), line({ ...head, color: RED }, 'challenged you'))),
-        line({ fontSize: 28, fontWeight: 500, color: GREY, marginTop: 30, lineHeight: 1.35 }, `${name} posted ${num(c.p)} times in ${c.y}${diag ? `, diagnosis: ${diag}` : ''}`),
-      ),
-      box(
-        { justifyContent: 'space-between', alignItems: 'flex-end' },
-        box({}, stat(num(c.p), 'posts'), stat(second[0], second[1]), stat(num(c.l), 'likes')),
-        box({ flexDirection: 'column', alignItems: 'flex-end' }, line({ fontSize: 24, fontWeight: 700, color: RED }, 'Beat that at'), line({ fontSize: 28, fontWeight: 700, marginTop: 6 }, host)),
-      ),
-    ),
-    1200,
-    630,
+  const [x, y, r] = [236, 222, 121];
+  const round = { position: 'absolute', left: x - r, top: y - r, width: r * 2, height: r * 2, borderRadius: r * 2 };
+  const face = pic
+    ? at(pic, x - r, y - r, r * 2, r * 2, { borderRadius: r * 2, objectFit: 'cover' })
+    : box({ ...round, background: '#1B1B1E', alignItems: 'center', justifyContent: 'center' }, line({ fontSize: 128, fontWeight: 800, lineHeight: 1 }, (latin(c.n)[0] || c.h[0]).toUpperCase()));
+  const nums: [string, string][] = [c.v > 0 ? [num(c.v), 'views'] : [String(c.a), 'likes per post'], [num(c.p), 'posts'], [num(c.l), 'likes']];
+  const handle = '@' + c.h;
+  return poster(
+    at(await art('challenge.jpg'), 0, 0, 1200, 630),
+    face,
+    box({ ...round, backgroundImage: 'radial-gradient(circle at 41% 38%, rgba(0, 0, 0, 0) 34%, rgba(0, 0, 0, 0.06) 64%, rgba(0, 0, 0, 0.5) 100%)' }),
+    at(await art('glass.png'), 96, 22, 280, 340),
+    mid(600, 92, 480, { fontSize: 80, fontWeight: 800, letterSpacing: -3.6 }, 'Can you beat'),
+    mid(600, 176, 480, { fontSize: 80, fontWeight: 800, letterSpacing: -3.6 }, `my ${c.y}?`),
+    mid(600, 284, 480, { fontSize: 27, fontWeight: 500, color: GREY }, 'Seven rounds, followers do not count'),
+    mid(x, 370, 440, { fontSize: fit(handle, 42, 420), fontWeight: 800, letterSpacing: -1.4, color: RED }, handle),
+    mid(964, 370, 300, { fontSize: 42, fontWeight: 800, letterSpacing: -1.4 }, 'you?'),
+    ...nums.flatMap(([v, what], i) => [
+      mid(236 + i * 364, 437, 360, { fontSize: 84, fontWeight: 800, letterSpacing: -3.6, color: i ? WHITE : RED }, v),
+      mid(236 + i * 364, 524, 360, { fontSize: 26, fontWeight: 500, color: GREY }, what),
+    ]),
   );
 }
 

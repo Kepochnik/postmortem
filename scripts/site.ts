@@ -29,8 +29,9 @@ export async function buildSite(app: typeof import('../server/app.ts'), site: st
   const template = String(files.get('index.html')).replace('</head>', `    <script defer src="${COUNTER}"></script>\n  </head>`);
   const page = app.fillPage(template, site);
   files.set('index.html', page);
-  // each tool has an address of its own, with a title and a link picture to match
+  // each tool has an address of its own, and so have the battles, with a title and a link picture to match
   for (const t of TOOLS) files.set(`tools/${t.id}.html`, app.toolPage(page, site, t.id));
+  files.set('battle.html', app.battlePage(page, site));
   files.set('bookmark.js', await app.bookmarkSource(site));
   files.set('robots.txt', app.robots());
   return { template, files };

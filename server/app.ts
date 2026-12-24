@@ -7,7 +7,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AiTake, Dataset, SiteConfig } from '../shared/types.ts';
-import { readChallenge } from '../shared/challenge.ts';
+import { codesIn, readChallenge } from '../shared/challenge.ts';
 import { EMBED, OEMBED, embedToken, facesToFind, oembedName, parentFace } from '../shared/faces.ts';
 import { type PublicPost, T_CO, postFromOembed, withLinks } from '../shared/post.ts';
 import { TOOLS, toolOf, toolTitle } from '../shared/tools.ts';
@@ -223,7 +223,7 @@ function within(book: Map<string, number[]>, ip: string, max: number): boolean {
 }
 setInterval(() => {
   const hourAgo = Date.now() - 3_600_000;
-  for (const book of [starts, faceAsks, nameAsks, imageAsks, postAsks]) for (const [ip, list] of book) if (!list.some((t) => t > hourAgo)) book.delete(ip);
+  for (const book of [starts, faceAsks, nameAsks, imageAsks, postAsks, linkAsks]) for (const [ip, list] of book) if (!list.some((t) => t > hourAgo)) book.delete(ip);
   for (const [h, j] of jobs) if (j.error && Date.now() - j.at > 60_000) jobs.delete(h);
   for (const [s, v] of oauth) if (Date.now() - v.at > 600_000) oauth.delete(s);
 }, 60_000).unref();
@@ -257,6 +257,7 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ico': 'image/x-icon',
@@ -291,6 +292,13 @@ export const toolPage = (html: string, origin: string, id?: string) => {
   const t = toolOf(id);
   return withHead(html, { title: toolTitle(t), about: t.about, url: `${origin}/tools/${t.id}`, picture: `${origin}/og/tools/${t.id}.png` });
 };
+export const battlePage = (html: string, origin: string) =>
+  withHead(html, {
+    title: `Whose ${cfg.year} on X was bigger? · Postmortem`,
+    about: 'Make your year on X, send a friend the link and go seven rounds. Followers do not count, so a small account can take a big one.',
+    url: `${origin}/battle`,
+    picture: `${origin}/og/battle.png`,
+  });
 
 async function page(req: IncomingMessage, res: ServerResponse, pathname: string) {
   let html: string;
@@ -304,10 +312,11 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string)
   const parts = pathname.split('/').filter(Boolean).map((p) => p.replace(/^@/, ''));
   const ch = parts[0] === 'c' && parts.length === 2 ? readChallenge(parts[1]) : null;
   if (parts[0] === 'tools') html = toolPage(html, origin, parts[1]);
+  else if (parts[0] === 'battle') html = battlePage(html, origin);
   else if (ch)
     html = withHead(html, {
-      title: `@${ch.h} challenged you · Postmortem ${ch.y}`,
-      about: `${ch.n} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${ch.t}` : ''}. Make your own report to see who wins.`,
+      title: `Can you beat @${ch.h}? · Postmortem ${ch.y}`,
+      about: `${ch.n} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${ch.t}` : ''}. Make your own report and the two of you go seven rounds.`,
       url: origin + pathname,
       picture: `${origin}/og/c/${parts[1]}.png`,
     });
@@ -344,7 +353,8 @@ async function madeFile(pathname: string, origin: string): Promise<{ type: strin
   let out: { type: string; body: Buffer | string } | null = null;
   const tool = TOOLS.find((t) => pathname === `/og/tools/${t.id}.png`);
   if (tool) out = { type: MIME['.png'], body: await (await import('./og.ts')).toolCard(tool, cfg.year, hostOf(origin)) };
-  else if (pathname === '/og.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).siteCard(cfg.year, hostOf(origin)) };
+  else if (pathname === '/og.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).siteCard(cfg.year) };
+  else if (pathname === '/og/battle.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).battleCard(cfg.year) };
   else if (pathname === '/apple-touch-icon.png') out = { type: MIME['.png'], body: await (await import('./og.ts')).touchIcon() };
   else if (pathname === '/bookmark.js') out = { type: MIME['.txt'], body: await bookmarkSource(origin) };
   else if (pathname === '/robots.txt') out = { type: MIME['.txt'], body: robots() };
@@ -501,6 +511,22 @@ async function publicPost(req: IncomingMessage, res: ServerResponse, url: URL) {
   res.end(JSON.stringify(post));
 }
 
+// ---------- where one of X's short links leads, for the table of the battles ----------
+// In a post X turns every link into a t.co one, and that is what people copy out of replies. The browser
+// sends such a link, t.co says where it leads, and the answer is the challenge in that address, if there is
+// one: any other address is not told, so this cannot be used to look links up.
+const linkAsks = new Map<string, number[]>();
+async function shortLink(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const u = url.searchParams.get('u') || '';
+  if (!/^https?:\/\/t\.co\/[A-Za-z0-9]{1,20}$/.test(u)) return json(res, 400, { error: 'bad request' });
+  if (!within(linkAsks, ipOf(req), 180)) return json(res, 429, { error: 'limit' });
+  const r = await fetch(u.replace(/^http:/, 'https:'), { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => null);
+  const code = codesIn(r?.headers.get('location') ?? '').codes[0];
+  if (!code) return json(res, r ? 404 : 502, { error: r ? 'no challenge' : 'x did not answer' });
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400, s-maxage=604800' });
+  res.end(JSON.stringify({ code }));
+}
+
 // The showcase reports were kept before the circle had pictures. Their circles get them here, the way a
 // visitor's own report does in the browser, and they are saved with the report, so each is looked up once.
 // Run by the Vercel build and by the plain server at start; returns how many pictures it found.
@@ -528,12 +554,12 @@ export async function showcaseFaces(): Promise<number> {
 
 // ---------- link pictures for challenges ----------
 const ogCache = new Map<string, Buffer>();
-async function challengePicture(req: IncomingMessage, res: ServerResponse, code: string) {
+async function challengePicture(res: ServerResponse, code: string) {
   const ch = readChallenge(code);
   if (!ch) return text(res, 404, 'Not found');
   let png = ogCache.get(code);
   if (!png) {
-    png = await (await import('./og.ts')).challengeCard(ch, hostOf(originOf(req)));
+    png = await (await import('./og.ts')).challengeCard(ch);
     if (ogCache.size > 300) ogCache.delete(ogCache.keys().next().value!);
     ogCache.set(code, png);
   }
@@ -665,10 +691,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse) {
     if (p === '/api/face') return await face(req, res, url);
     if (p === '/api/name') return await ownName(req, res, url);
     if (p === '/api/post') return await publicPost(req, res, url);
+    if (p === '/api/link') return await shortLink(req, res, url);
     if (p === '/api/remind.ics') return remindFile(req, res, url);
     if (p.startsWith('/api/')) return json(res, 404, { error: 'not found' });
     m = p.match(/^\/og\/c\/([A-Za-z0-9_-]{20,1200})\.png$/);
-    if (m) return await challengePicture(req, res, m[1]);
+    if (m) return await challengePicture(res, m[1]);
     if (p === '/auth/x/login' && cfg.xClientId) return xLogin(req, res);
     if (p === '/auth/x/callback' && cfg.xClientId) return await xCallback(req, res, url);
     if (p === '/healthz') return json(res, 200, { ok: true });

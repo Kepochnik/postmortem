@@ -1,11 +1,10 @@
 // Drawing kit for the cards: three colours, one typeface, motion. Everything is drawn on a
 // 1080x1920 canvas so a card on screen and its exported PNG are the same picture.
 import type { Recap, SiteConfig } from '../../shared/types.ts';
-import { WINTER, capCircle, pale, snowInk } from './snow.ts';
 
 export const W = 1080;
 export const H = 1920;
-export const BPM = 128;
+export const BPM = 80;
 export const BEAT = 60 / BPM;
 export const FINAL = 99; // time at which every animation has settled (used for export)
 
@@ -13,7 +12,6 @@ export const INK = '#0B0B0C';
 export const WHITE = '#FFFFFF';
 export const SNOW = '#F3F3F1'; // the light field
 export const RED = '#FF3B1F'; // the one colour
-export const MIST = '#DCDCD8'; // quiet shapes on the light field
 
 export interface Theme {
   bg: string;
@@ -40,7 +38,7 @@ export interface K {
   cfg: SiteConfig;
   th: Theme;
   t: number; // seconds since the card opened
-  pulse: number; // 0..1, kick drum
+  pulse: number; // 0..1, the beat of the music
   i: number;
   n: number;
   portrait: () => HTMLCanvasElement; // the profile picture, square
@@ -110,9 +108,14 @@ export interface TextOpt {
 const CAP = 0.727;
 const setFont = (c: Ctx2, o: TextOpt, size = o.size) => {
   c.font = `${o.weight ?? 800} ${size}px ${FONT}`;
-  (c as any).letterSpacing = `${(o.track ?? (size >= 64 ? -0.04 : size >= 36 ? -0.02 : -0.005) * size).toFixed(2)}px`;
+  (c as any).letterSpacing = `${(o.track ?? (size >= 64 ? -0.034 : size >= 36 ? -0.018 : -0.004) * size).toFixed(2)}px`;
+  // tight letters need the words a little further apart
+  (c as any).wordSpacing = `${(o.track === undefined && size >= 36 ? size * 0.045 : 0).toFixed(2)}px`;
 };
-export const capHeight = (o: TextOpt, size = o.size) => size * CAP;
+const plain = (c: Ctx2) => {
+  (c as any).letterSpacing = '0px';
+  (c as any).wordSpacing = '0px';
+};
 
 // Draws one line; returns the size it ended up with.
 export function text(c: Ctx2, s: string, x: number, y: number, o: TextOpt): number {
@@ -129,14 +132,14 @@ export function text(c: Ctx2, s: string, x: number, y: number, o: TextOpt): numb
   c.textAlign = o.align ?? 'left';
   c.textBaseline = 'alphabetic';
   c.fillText(s, x, o.top ? y + size * CAP : y);
-  (c as any).letterSpacing = '0px';
+  plain(c);
   return size;
 }
 
 export function widthOf(c: Ctx2, s: string, o: TextOpt): number {
   setFont(c, o);
   const w = c.measureText(s).width;
-  (c as any).letterSpacing = '0px';
+  plain(c);
   return w;
 }
 // Largest size up to `o.size` at which the line fits the width.
@@ -152,7 +155,9 @@ function layout(c: Ctx2, segs: Seg[], maxW: number, o: TextOpt) {
   let x = 0;
   const put = (w: string, color?: string) => {
     const ww = c.measureText(w).width;
-    if (x > 0 && x + ww > maxW) {
+    // a comma that opens a piece of another colour stays with the word before it
+    if (x > 0 && /^[,.:;!?]+$/.test(w)) x -= space;
+    else if (x > 0 && x + ww > maxW) {
       lines.push([]);
       x = 0;
     }
@@ -175,7 +180,7 @@ function layout(c: Ctx2, segs: Seg[], maxW: number, o: TextOpt) {
         put(w, color);
       }
     }
-  (c as any).letterSpacing = '0px';
+  plain(c);
   return lines.filter((l, i) => l.length || i === 0);
 }
 
@@ -214,62 +219,12 @@ export function say(c: Ctx2, segs: Seg[], x: number, y: number, maxW: number, o:
       c.fillText(w.w, x + off + w.x, y + o.size * CAP + i * lh);
     }
   });
-  (c as any).letterSpacing = '0px';
+  plain(c);
   return (lines.length - 1) * lh + o.size * CAP;
 }
 export const sayHeight = (c: Ctx2, segs: Seg[], maxW: number, o: ParaOpt) => (Math.min(o.maxLines ?? 99, layout(c, segs, maxW, o).length) - 1) * lineH(o) + o.size * CAP;
 
 export const para = (c: Ctx2, s: string, x: number, y: number, maxW: number, o: ParaOpt) => say(c, [[s]], x, y, maxW, o);
-
-// ---------- winter: snow settled on big letters ----------
-// Called with the same arguments as say() and text(), colours included, after them: the snow lies on
-// what they drew. Small type and white letters hold none (see pale). alpha: for snow still settling.
-export function snowSay(c: Ctx2, segs: Seg[], x: number, y: number, maxW: number, o: ParaOpt, alpha = 1) {
-  if (!WINTER || o.size < 56) return;
-  const on = segs.map(([, color]) => !pale(color ?? o.color ?? INK));
-  if (!on.some(Boolean)) return;
-  const plain: Seg[] = segs.map(([s]) => [s]);
-  // the white words are laid out with the rest but leave no ink to settle on
-  const mask: Seg[] = segs.map(([s], i) => [s, on[i] ? '#000' : 'rgba(0,0,0,0)']);
-  const h = sayHeight(c, plain, maxW, o);
-  const lh = lineH(o);
-  const lines = Math.round((h - o.size * CAP) / lh) + 1;
-  const left = o.align === 'center' ? x - maxW / 2 : o.align === 'right' ? x - maxW : x;
-  const box = { x: left - o.size * 0.1, y: y - o.size * 0.3, w: maxW + o.size * 0.2, h: h + o.size * 0.6 };
-  const bands = Array.from({ length: lines }, (_, i): [number, number] => {
-    const base = y + o.size * CAP + i * lh;
-    return [base - o.size * 0.98, base + o.size * 0.25];
-  });
-  const key = `s|${plain.map((s) => s[0]).join('\u0001')}|${on.map(Number).join('')}|${o.size}|${o.weight ?? 800}|${Math.round(maxW)}|${o.align ?? ''}|${o.lh ?? ''}|${o.balance ?? ''}|${o.maxLines ?? ''}|${o.track ?? ''}`;
-  const rel = { ...box, x: box.x - x, y: box.y - y };
-  c.save();
-  c.translate(x, y);
-  snowInk(c, key, rel, bands.map(([a, b]): [number, number] => [a - y, b - y]), o.size, (cc) => say(cc, mask, 0, 0, maxW, { ...o, color: '#000' }), alpha);
-  c.restore();
-}
-
-export function snowText(c: Ctx2, s: string, x: number, y: number, o: TextOpt, alpha = 1) {
-  if (!WINTER || pale(o.color ?? INK)) return;
-  let size = o.size;
-  if (o.maxW) {
-    const w = widthOf(c, s, o);
-    if (w > o.maxW) size = Math.floor((size * o.maxW) / w);
-  }
-  if (size < 56) return;
-  const w = widthOf(c, s, { ...o, size });
-  const left = o.align === 'center' ? -w / 2 : o.align === 'right' ? -w : 0;
-  const base = o.top ? size * CAP : 0;
-  const box = { x: left - size * 0.1, y: base - size * 1.05, w: w + size * 0.2, h: size * 1.35 };
-  const key = `t|${s}|${size}|${o.weight ?? 800}|${o.align ?? ''}|${o.top ?? ''}|${o.track ?? ''}`;
-  c.save();
-  c.translate(x, y);
-  snowInk(c, key, box, [[base - size * 0.98, base + size * 0.25]], size, (cc) => text(cc, s, 0, 0, { ...o, size, maxW: undefined, color: '#000' }), alpha);
-  c.restore();
-}
-
-// How settled the snow on something that appeared at `at` is: none until its animation is over,
-// then it fades in. A still has it all.
-export const settled = (k: K, at: number) => (k.live ? clamp((k.t - at - 1.15) / 0.5) : 1);
 
 // Biggest size at which the block fits the box.
 export function fitPara(c: Ctx2, s: string, maxW: number, maxH: number, o: ParaOpt, min = 28): number {
@@ -308,102 +263,6 @@ export function disc(c: Ctx2, cx: number, cy: number, r: number, color: string, 
     c.fillStyle = color;
     c.fill();
   }
-}
-
-// The profile picture in a circle.
-export function face(k: K, at: number, cx: number, cy: number, r: number, ring?: string) {
-  const c = k.c;
-  pop(k, at, cx, cy, () => {
-    if (ring) disc(c, cx, cy, r + Math.max(8, r * 0.06), ring);
-    c.save();
-    c.beginPath();
-    c.arc(cx, cy, r, 0, Math.PI * 2);
-    c.clip();
-    c.drawImage(k.portrait(), cx - r, cy - r, r * 2, r * 2);
-    c.restore();
-    capCircle(c, cx, cy, r + (ring ? Math.max(8, r * 0.06) : 0), 3);
-  });
-}
-
-// ---------- the circle: you in the middle, the people you talk to around you ----------
-// Three closest on the inner ring with their rank, up to eight more on the outer ring.
-export function circleOf(
-  c: Ctx2, cx: number, cy: number, s: number, me: HTMLCanvasElement, people: { handle: string }[], who: (h: string) => HTMLCanvasElement,
-  dark: boolean, t = FINAL, spin = 0,
-) {
-  const R1 = 225 * s;
-  const R2 = 372 * s;
-  const fg = dark ? WHITE : INK;
-  [R1, R2].forEach((R, i) => {
-    const p = outCubic(prog(t, 0.4 + i * 0.15, 0.9));
-    if (p <= 0) return;
-    c.strokeStyle = fade(fg, dark ? 0.16 : 0.14);
-    c.lineWidth = 3 * s;
-    c.beginPath();
-    c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
-    c.stroke();
-  });
-  const pic = (img: HTMLCanvasElement, x: number, y: number, r: number, ring: string, line: number, at: number) => {
-    const g = outBack(prog(t, at, 0.5));
-    if (g <= 0) return;
-    const rad = r * g;
-    disc(c, x, y, rad + line, ring);
-    c.save();
-    c.beginPath();
-    c.arc(x, y, rad, 0, Math.PI * 2);
-    c.clip();
-    c.drawImage(img, x - rad, y - rad, rad * 2, rad * 2);
-    c.restore();
-    capCircle(c, x, y, r + line, Math.round(at * 100), g); // `at` tells the faces apart, and holds still while they turn
-  };
-  pic(me, cx, cy, 118 * s, dark ? RED : INK, 8 * s, 0.3);
-  const A1 = 80 * s;
-  people.slice(0, 3).forEach((p, i) => {
-    const a = -Math.PI / 2 + (i * Math.PI * 2) / 3 + spin;
-    const x = cx + Math.cos(a) * R1;
-    const y = cy + Math.sin(a) * R1;
-    pic(who(p.handle), x, y, A1, i === 0 ? RED : fg, 6 * s, 0.7 + i * 0.12);
-    const g = outBack(prog(t, 0.95 + i * 0.12, 0.4));
-    if (g < 0.1) return;
-    const bx = x + A1 * 0.74;
-    const by = y + A1 * 0.74;
-    disc(c, bx, by, 27 * s * g, i === 0 ? RED : fg);
-    text(c, String(i + 1), bx, by + 11 * s * g, { size: 31 * s * g, weight: 800, color: i === 0 ? INK : dark ? INK : WHITE, align: 'center', track: 0 });
-  });
-  // the outer ring is numbered too, so every face can be found in the list of names
-  const A2 = 54 * s;
-  const rest = people.slice(3, 11);
-  rest.forEach((p, i) => {
-    const a = -Math.PI / 2 + Math.PI / rest.length + (i * Math.PI * 2) / rest.length - spin * 0.6;
-    const x = cx + Math.cos(a) * R2;
-    const y = cy + Math.sin(a) * R2;
-    pic(who(p.handle), x, y, A2, dark ? INK : WHITE, 5 * s, 1.1 + i * 0.07);
-    const g = outBack(prog(t, 1.25 + i * 0.07, 0.4));
-    if (g < 0.1) return;
-    const bx = x + A2 * 0.72;
-    const by = y + A2 * 0.72;
-    disc(c, bx, by, 21 * s * g, fg);
-    text(c, String(i + 4), bx, by + 8.6 * s * g, { size: 24 * s * g, weight: 800, color: dark ? INK : WHITE, align: 'center', track: 0 });
-  });
-  return R2 + 59 * s; // how far the circle reaches from its centre
-}
-
-// ---------- the frame every card shares ----------
-export const L = 80; // side margin
-export const CW = W - L * 2; // column width
-
-export function chrome(k: K, label: string) {
-  const { c, th, r, cfg } = k;
-  rect(c, 0, 0, W, H, th.bg);
-  const o: TextOpt = { size: 32, weight: 600, color: fade(th.fg, 0.62) };
-  text(c, label, L, 156, o);
-  text(c, r.demo ? 'Demo data' : '@' + r.user.handle, W - L, 156, { ...o, align: 'right', maxW: 420 });
-  brand(c, cfg, th.fg, L, H - 132, CW);
-}
-
-export function brand(c: Ctx2, cfg: SiteConfig, color: string, x: number, y: number, w: number, scale = 1) {
-  text(c, 'postmortem', x, y, { size: 44 * scale, weight: 800, color });
-  text(c, cfg.host || `by @${cfg.promo}`, x + w, y, { size: 30 * scale, weight: 600, color: fade(color, 0.62), align: 'right' });
 }
 
 // ---------- profile picture ----------

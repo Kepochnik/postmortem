@@ -1,10 +1,10 @@
 import '@fontsource-variable/inter-tight/wght.css';
 import './style.css';
-import type { Dataset, DayStat, Fighter, Recap, SiteConfig, Tweet } from '../../shared/types.ts';
+import type { Dataset, DayStat, Recap, SiteConfig, Tweet } from '../../shared/types.ts';
 import { analyticsKind, daysOfYear, mergeDays, parseAnalytics, parsePosts, peakDay } from '../../shared/analytics.ts';
-import { type Challenge, challengeCode, fighterOf, readChallenge } from '../../shared/challenge.ts';
+import { type Challenge, challengeCode, readChallenge } from '../../shared/challenge.ts';
 import { buildRecap, clockLabel, dayToDate, headline, num, readCount } from '../../shared/stats.ts';
-import { battle } from '../../shared/fun.ts';
+import { battle, cup } from '../../shared/battle.ts';
 import { demoDataset } from '../../shared/demo.ts';
 import { type ArchiveParts, parseYtd, readArchive, yearOf } from '../../shared/archive.ts';
 import { addRun, datasetFromPage, isPagePayload } from '../../shared/xpage.ts';
@@ -16,11 +16,15 @@ import collectorSrc from './collector.js?raw';
 import { zipBlob, zipEntries, zipText } from './zip.ts';
 import { buildCards } from './cards.ts';
 import { FINAL, H, W, loadFonts, loadImage, makePortrait } from './kit.ts';
-import { FINALES, type FinaleKind, drawBattle, drawFinale, sizeOf } from './finale.ts';
+import { FINALES, type FinaleKind, drawFinale, sizeOf } from './finale.ts';
+import { drawBattle, drawCup } from './duel.ts';
+import { artReady, artSoFar } from './art.ts';
 import { Player } from './player.ts';
 import { picOf } from './faces.ts';
 import { codeButton, codeLink, footHtml, repoOf } from './frame.ts';
-import { copyPicture, copyText, saveFile, savePicture } from './out.ts';
+import { copyText } from './out.ts';
+import { shareSheet, sheet } from './sheets.ts';
+import { type Arena, addFoe, arenaPage, challengeResult, challengeSheet, dareCanvas, exampleDuel, fightPage, myself, play, rememberMe } from './battles.ts';
 import { toolsPage } from './tools.ts';
 import { makerHtml } from './maker.ts';
 import { guideCards, guideHtml, guideSheet, mountGuides } from './guides.ts';
@@ -62,6 +66,7 @@ async function route() {
     return toolsPage(parts[1], { cfg, nav, sheet, files: (fs, back) => void ownFiles(fs, back), privacy: privacySheet, alive: () => my === token });
   }
   if (parts[0] === 'c' && parts.length === 2) return challengePage(parts[1]);
+  if (parts[0] === 'battle' && parts.length === 1) return arenaPage(arena());
   const dbg = q.get('sheet');
   if (dbg && HANDLE.test(dbg)) return sheetPage(dbg);
   if (q.get('guide')) return guideSheet(app, q, guideSite());
@@ -152,7 +157,7 @@ async function recapPage(handle: string) {
     const { recap, avatar } = await load(handle, my, (g, q) => ui.set(g, q));
     ui.done();
     if (my !== token) return;
-    openRecap(recap, avatar, siteUrl('/' + recap.user.handle));
+    await openRecap(recap, avatar, siteUrl('/' + recap.user.handle));
   } catch (e) {
     ui.done();
     if ((e as Error).message !== 'cancelled') errorScreen((e as Error).message);
@@ -174,55 +179,60 @@ function hookLine(r: Recap): string {
 }
 
 // onReach: offered on your own report when its posts came without views; at: true opens on the last
-// card, a card's id on that card
-function openRecap(recap: Recap, avatar: HTMLImageElement | null, url: string, own = false, onReach?: () => void, at: boolean | string = false) {
-  {
-    player?.stop();
-    player = null;
-    const title = recap.ai?.nickname || recap.archetype.name;
-    const [hl, hv] = headline(recap);
-    const postText = `My ${recap.year} on X: ${num(recap.posts)} posts, ${hv} ${hl.toLowerCase()}${hookLine(recap)}\nDiagnosis: ${title}\n\nGet yours via @${cfg.promo}`;
-    const circleText = `My inner circle on X in ${recap.year}:\n${recap.people.slice(0, 5).map((p) => '@' + p.handle).join(' ')}\n\nFind yours via @${cfg.promo}`;
-    const textFor = (kind: string) => (kind === 'circle' ? circleText : postText);
-    const kinds = FINALES.filter((f) => f.kind !== 'circle' || recap.people.length >= 4);
-    const pending = pendingChallenge();
-    const report = (start?: string, wide?: boolean) =>
-      shareSheet({
-        title: start === 'circle' ? 'Tag your circle' : 'Share your report',
-        name: `postmortem-${recap.user.handle}`,
-        text: postText,
-        textFor,
-        start,
-        wide,
-        url,
-        kinds,
-        video: (onP) => player!.record(onP),
-        render: (kind, wide) => {
-          const s = sizeOf(wide);
-          const cv = document.createElement('canvas');
-          cv.width = s.w;
-          cv.height = s.h;
-          drawFinale(cv.getContext('2d')!, kind as FinaleKind, wide, recap, cfg, player!.portrait, player!.who);
-          return cv;
-        },
-      });
-    player = new Player(recap, cfg, avatar, {
-      onClose: () => nav(recap.past ? '/tools/years' : '/'),
-      onShareCard: (render, name) => shareSheet({ title: 'Share this card', name, text: /-circle$/.test(name) ? circleText : postText, url, render: () => render() }),
-      onShareReport: (start, wide) => report(start, wide),
-      onShareCircle: () => report('circle'),
-      onChallenge: recap.past ? undefined : () => challengeSheet(recap),
-      vs: own && pending && pending.h.toLowerCase() !== recap.user.handle.toLowerCase() ? { handle: pending.h, go: () => void challengeResult(pending, recap, player!.portrait) } : undefined,
-      onBattle: () => battlePrompt(recap.user.handle),
-      onSupport: () => supportSheet(),
-      onReach,
+// card, a card's id on that card. Shown once the things on its first cards are here.
+const soon = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
+async function openRecap(recap: Recap, avatar: HTMLImageElement | null, url: string, own = false, onReach?: () => void, at: boolean | string = false): Promise<Player | null> {
+  const my = token;
+  player?.stop();
+  player = null;
+  const title = recap.ai?.nickname || recap.archetype.name;
+  const [hl, hv] = headline(recap);
+  const postText = `My ${recap.year} on X: ${num(recap.posts)} posts, ${hv} ${hl.toLowerCase()}${hookLine(recap)}\nDiagnosis: ${title}\n\nGet yours via @${cfg.promo}`;
+  const circleText = `My inner circle on X in ${recap.year}:\n${recap.people.slice(0, 5).map((p) => '@' + p.handle).join(' ')}\n\nFind yours via @${cfg.promo}`;
+  const pending = own ? (localStorage.getItem(PENDING) ?? '') : '';
+  const rival = readChallenge(pending);
+  const report = (start?: string, wide?: boolean) =>
+    shareSheet({
+      title: start === 'circle' ? 'Tag your circle' : 'Share your report',
+      name: `postmortem-${recap.user.handle}`,
+      text: postText,
+      textFor: (kind) => (kind === 'circle' ? circleText : postText),
+      start,
+      wide,
+      url,
+      kinds: FINALES.filter((f) => f.kind !== 'circle' || recap.people.length >= 4),
+      video: (onP) => p.record(onP),
+      seconds: p.clipLength(),
+      render: (kind, wide) => {
+        const s = sizeOf(wide);
+        const cv = document.createElement('canvas');
+        cv.width = s.w;
+        cv.height = s.h;
+        drawFinale(cv.getContext('2d')!, kind as FinaleKind, wide, recap, cfg, p.portrait, p.who);
+        return cv;
+      },
     });
-    app.innerHTML = '';
-    app.append(player.root);
-    const p = player;
-    const i = typeof at === 'string' ? Array.from({ length: p.count }, (_, n) => p.cardId(n)).indexOf(at) : -1;
-    p.start(i >= 0 ? i : at ? p.count - 1 : 0);
+  const p = new Player(recap, cfg, avatar, {
+    onClose: () => nav(recap.past ? '/tools/years' : '/'),
+    onShareCard: (render, name) => shareSheet({ title: 'Share this card', name, text: /-circle$/.test(name) ? circleText : postText, url, render: () => render(), whole: () => report() }),
+    onShareReport: (start, wide) => report(start, wide),
+    onShareCircle: () => report('circle'),
+    onChallenge: recap.past ? undefined : () => challengeSheet({ recap, pic: p.portrait }, cfg),
+    vs: rival && !sameHandle(rival.h, recap.user.handle) ? { handle: rival.h, go: () => nav('/c/' + pending) } : undefined,
+    onSupport: () => supportSheet(),
+    onReach,
+  });
+  if (own) rememberMe({ recap, pic: p.portrait });
+  await soon(at ? p.artWait : p.first, 2500);
+  if (my !== token) {
+    p.stop();
+    return null;
   }
+  player = p;
+  app.replaceChildren(p.root);
+  const i = typeof at === 'string' ? Array.from({ length: p.count }, (_, n) => p.cardId(n)).indexOf(at) : -1;
+  p.start(i >= 0 ? i : at ? p.count - 1 : 0);
+  return p;
 }
 
 // A made-up year of X Analytics days for the contact sheet: quiet weeks and a few big days.
@@ -272,8 +282,8 @@ async function sheetPage(handle: string) {
     : q.get('demo')
       ? { recap: buildRecap(fake(), tz), avatar: null }
       : await load(handle, my, () => {});
-  const p = new Player(recap, cfg, avatar, { onClose() {}, onShareCard() {}, onShareReport() {}, onShareCircle() {}, onChallenge() {}, onBattle() {}, onSupport() {} });
-  await p.facesReady;
+  const p = new Player(recap, cfg, avatar, { onClose() {}, onShareCard() {}, onShareReport() {}, onShareCircle() {}, onChallenge() {}, onSupport() {} });
+  await Promise.all([p.facesReady, p.artWait]);
   const only = q.get('only');
   app.innerHTML = '<main id="sheet" style="display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:#555"></main>';
   const box = document.getElementById('sheet')!;
@@ -283,6 +293,30 @@ async function sheetPage(handle: string) {
     box.append(cv);
   };
   const hgt = Number(q.get('h')) || (only ? 590 : 290);
+  if (q.get('duel')) {
+    // &duel=1: the battle against someone made up, the open challenge and a cup of &n=12; &t= stops the clock
+    const foes = ['alice', 'bob', 'satoshi_', 'gm_farmer', 'night_owl', 'thread_boi', 'reply_guy_99', 'mom', 'ser_posts_a_lot', 'lurker', 'intern'].map((x) => buildRecap(demoDataset(x, cfg.year), tz));
+    const face = (s: string) => makePortrait(null, s[0].toUpperCase());
+    const pics: [boolean, (c: CanvasRenderingContext2D, wide: boolean) => void][] = [];
+    const t = q.get('t') ? Number(q.get('t')) : undefined;
+    for (const wide of [false, true]) {
+      pics.push([wide, (c) => drawBattle(c, wide, { a: recap, b: foes[0], res: battle(recap, foes[0]), pa: p.portrait, pb: face('alice'), demo: true }, cfg, { t })]);
+      pics.push([wide, (c) => drawBattle(c, wide, { a: recap, b: null, res: null, pa: p.portrait, pb: null, demo: true }, cfg, { t })]);
+      pics.push([wide, (c) => drawCup(c, wide, `The @${recap.user.handle} cup`, cup([recap, ...foes].slice(0, Number(q.get('n')) || 12)).map((x) => ({ ...x, pic: x.i ? face(x.f.user.handle) : p.portrait, mine: !x.i })), cfg)]);
+    }
+    for (const round of [0, 1])
+      for (const [i, [wide, draw]] of pics.entries()) {
+        // the first round only asks for the things on them
+        const s = sizeOf(wide);
+        const cv = document.createElement('canvas');
+        cv.width = s.w;
+        cv.height = s.h;
+        draw(cv.getContext('2d')!, wide);
+        if (!round) await artReady();
+        else if (!only || only.split(',').includes(String(i))) add(cv, wide ? hgt * 0.6 : hgt);
+      }
+    return;
+  }
   if (q.get('fin')) {
     for (const f of FINALES)
       for (const wide of [true, false]) {
@@ -291,167 +325,68 @@ async function sheetPage(handle: string) {
         cv.width = s.w;
         cv.height = s.h;
         drawFinale(cv.getContext('2d')!, f.kind, wide, recap, cfg, p.portrait, p.who);
-        if (!only || only === f.kind + (wide ? 'w' : 't')) add(cv, wide ? hgt * 0.6 : hgt);
+        if (!only || only.split(',').includes(f.kind + (wide ? 'w' : 't'))) add(cv, wide ? hgt * 0.6 : hgt);
       }
     return;
   }
   for (let i = 0; i < p.count; i++) if (!only || only.split(',').some((s) => s === String(i) || s === p.cardId(i))) add(p.exportCard(i), hgt);
 }
 
-// ---------- battle ----------
+// ---------- battles (battles.ts) ----------
+const arena = (): Arena => {
+  const my = token;
+  return { cfg, nav, privacy: privacySheet, alive: () => my === token };
+};
+
+// Two made-up accounts of the demo build against each other, for looking at the page of a battle.
 async function battlePage(ha: string, hb: string) {
   const my = token;
   const ui = loadingScreen(`@${ha} vs @${hb}`);
   try {
-    await loadFonts();
-    let ga = 0;
-    let gb = 0;
-    const [a, b] = await Promise.all([
-      load(ha, my, (g, q) => ui.set((ga = g) + gb, q)),
-      load(hb, my, (g, q) => ui.set(ga + (gb = g), q)),
-    ]);
+    const [a, b] = await Promise.all([load(ha, my, () => {}), load(hb, my, () => {}), loadFonts()]);
     ui.done();
     if (my !== token) return;
     const res = battle(a.recap, b.recap);
-    const win = res.a === res.b ? null : res.a > res.b ? a.recap : b.recap;
-    const postText = win
-      ? `@${a.recap.user.handle} vs @${b.recap.user.handle} ended ${res.a}:${res.b} and @${win.user.handle} takes ${a.recap.year}\n\nPick your own fight via @${cfg.promo}`
-      : `@${a.recap.user.handle} vs @${b.recap.user.handle} ended in a ${res.a}:${res.b} draw\n\nPick your own fight via @${cfg.promo}`;
-    showBattle(a.recap, b.recap, makePortrait(a.avatar, a.recap.user.name[0] || 'A'), makePortrait(b.avatar, b.recap.user.name[0] || 'B'), {
-      url: siteUrl(`/vs/${a.recap.user.handle}/${b.recap.user.handle}`),
-      text: postText,
-      kicker: `Battle · ${a.recap.year}`,
-      links: `<a class="btn" href="/${h(a.recap.user.handle)}" data-nav>Open @${h(a.recap.user.handle)}</a>
-          <a class="btn" href="/${h(b.recap.user.handle)}" data-nav>Open @${h(b.recap.user.handle)}</a>
-          <button class="btn ghost" id="bagain">Another fight</button>`,
-    });
-    document.getElementById('bagain')!.onclick = () => battlePrompt('');
+    const [na, nb] = [a.recap.user.handle, b.recap.user.handle];
+    const face = (x: Loaded) => makePortrait(x.avatar, x.recap.user.name[0] || '?');
+    fightPage(
+      {
+        duel: { a: a.recap, b: b.recap, res, pa: face(a), pb: face(b), demo: true },
+        url: siteUrl(`/vs/${na}/${nb}`),
+        text: `@${na} vs @${nb} ended ${res.a}:${res.b}\n\nvia @${cfg.promo}`,
+        head: res.win === 'tie' ? 'A draw' : `@${res.win === 'a' ? na : nb} wins`,
+        links: '',
+      },
+      arena(),
+    );
   } catch (e) {
     ui.done();
     if ((e as Error).message !== 'cancelled') errorScreen((e as Error).message);
   }
 }
 
-function showBattle(a: Fighter, b: Fighter, pa: () => HTMLCanvasElement, pb: () => HTMLCanvasElement, o: { url: string; text: string; kicker: string; links: string }) {
-  const res = battle(a, b);
-  const render = (wide: boolean) => {
-    const s = sizeOf(wide);
-    const cv = document.createElement('canvas');
-    cv.width = s.w;
-    cv.height = s.h;
-    drawBattle(cv.getContext('2d')!, wide, a, b, res, cfg, pa, pb);
-    return cv;
-  };
-  const win = res.a === res.b ? null : res.a > res.b ? a : b;
-  app.innerHTML = `<main class="battle">
-      <header class="top"><a class="logo" href="/" data-nav>postmortem</a><a class="tlink" href="/" data-nav>Home</a></header>
-      <div class="bwrap"><div class="bposter" id="bposter"></div>
-        <div class="bside">
-          <p class="kicker">${h(o.kicker)}</p>
-          <h1>${win ? `@${h(win.user.handle)} wins` : 'A draw'}</h1>
-          <p class="bscore">${res.a} : ${res.b}</p>
-          <button class="btn red" id="bshare">Share the result</button>
-          ${o.links}
-        </div></div>
-    </main>`;
-  const tall = render(false);
-  tall.className = 'bcanvas';
-  document.getElementById('bposter')!.append(tall);
-  document.getElementById('bshare')!.onclick = () =>
-    shareSheet({ title: 'Share the result', name: `postmortem-${a.user.handle}-vs-${b.user.handle}`, text: o.text, url: o.url, render: (_k, wide) => render(wide), orient: true });
-}
-
-// ---------- challenges: a friend's numbers arrive in the link ----------
+// A friend's numbers arrive in the link. It waits here until there is a report to put against them.
 const PENDING = 'pm-vs';
-const pendingChallenge = (): Challenge | null => readChallenge(localStorage.getItem(PENDING) ?? '');
-
 async function challengePage(code: string) {
   const ch = readChallenge(code);
   if (!ch) {
     history.replaceState(null, '', '/');
     return landing();
   }
-  if (ch.h.toLowerCase() === mineHandle()?.toLowerCase()) {
-    history.replaceState(null, '', '/'); // your own link
-    return landing();
+  const my = token;
+  const me = await myself();
+  if (my !== token) return;
+  if (me && sameHandle(ch.h, me.recap.user.handle)) {
+    history.replaceState(null, '', '/battle'); // your own link
+    return arenaPage(arena());
+  }
+  if (me) {
+    localStorage.removeItem(PENDING);
+    return challengeResult(code, me, arena());
   }
   localStorage.setItem(PENDING, code);
-  const my = token;
-  const s = await loadMine();
-  if (my !== token) return;
-  // Already have a report of your own: straight to the result.
-  if (s && s.data.user.handle.toLowerCase() !== ch.h.toLowerCase()) {
-    const recap = buildRecap(s.data, -new Date().getTimezoneOffset(), null);
-    const avatar = s.face ? await loadImage(URL.createObjectURL(s.face)) : null;
-    return void (await challengeResult(ch, recap, makePortrait(avatar, recap.user.name[0] || 'Y')));
-  }
+  addFoe(code);
   landing(ch);
-}
-
-async function challengeResult(ch: Challenge, me: Recap, mine: () => HTMLCanvasElement) {
-  await loadFonts();
-  const img = ch.i ? await loadImage(ch.i, true) : null;
-  const res = battle(me, fighterOf(ch));
-  const them = '@' + ch.h;
-  const text =
-    res.a > res.b
-      ? `I took ${them}'s challenge and won ${res.a}:${res.b}\n\nYour turn via @${cfg.promo}`
-      : res.b > res.a
-        ? `${them} beat me ${res.b}:${res.a} on our ${me.year} on X, rematch next year\n\nYour turn via @${cfg.promo}`
-        : `${them} and I drew ${res.a}:${res.b} on our ${me.year} on X\n\nYour turn via @${cfg.promo}`;
-  history.replaceState(null, '', '/c/' + challengeCode(me));
-  showBattle(me, fighterOf(ch), mine, makePortrait(img, ch.n[0] || ch.h[0]), {
-    url: siteUrl('/c/' + challengeCode(me)),
-    text,
-    kicker: `Challenge from ${them}`,
-    links: `<a class="btn" href="/me" data-nav>Open my report</a>`,
-  });
-}
-
-function challengeSheet(r: Recap) {
-  const url = siteUrl('/c/' + challengeCode(r));
-  const text = `Think your ${r.year} on X was wilder than mine? Make yours and see who wins\n\nvia @${cfg.promo}`;
-  const s = sheet(
-    'Challenge a friend',
-    `<p class="stext">Send this link to a friend, and once they make their own report the site scores the two of you over seven rounds</p>
-     <div class="clink"><input readonly id="clink" value="${h(url)}" /></div>
-     <div class="sact">
-       <button class="btn red" id="ccopy">Copy link</button>
-       <a class="btn" id="cpost" target="_blank" rel="noopener" href="https://x.com/intent/post?${h(new URLSearchParams({ text, url }).toString())}">Post on X</a>
-     </div>
-     <p class="snote" id="cnote">The link carries your name, picture and headline numbers but none of your posts</p>`,
-  );
-  (s.querySelector('#ccopy') as HTMLElement).onclick = async () => {
-    await copyText(url);
-    s.querySelector('#cnote')!.textContent = 'Copied, now send it to someone who thinks they post more than you';
-  };
-}
-
-function battlePrompt(mine: string) {
-  const s = sheet(
-    'Battle',
-    `<form class="bform" id="bf">
-       <label>@<input name="a" value="${h(mine)}" placeholder="you" maxlength="15" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
-       <span class="vs">vs</span>
-       <label>@<input name="b" placeholder="them" maxlength="15" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
-       <button class="btn red">Fight</button>
-       <p class="ferr" id="bferr"></p>
-     </form>`,
-  );
-  const f = s.querySelector('#bf') as HTMLFormElement;
-  (f.elements.namedItem(mine ? 'b' : 'a') as HTMLInputElement).focus();
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    submitBattle(f, s.querySelector('#bferr')!);
-  };
-}
-
-function submitBattle(f: HTMLFormElement, err: Element) {
-  const a = clean((f.elements.namedItem('a') as HTMLInputElement).value);
-  const b = clean((f.elements.namedItem('b') as HTMLInputElement).value);
-  if (!HANDLE.test(a) || !HANDLE.test(b)) return void (err.textContent = 'Use two handles made of letters, digits and underscores');
-  if (a.toLowerCase() === b.toLowerCase()) return void (err.textContent = 'Pick someone other than yourself');
-  nav(`/vs/${a}/${b}`);
 }
 
 // ---------- your own posts: an X archive or the collector bookmark. Read in this browser only ----------
@@ -479,8 +414,8 @@ async function showMine(s: Saved, at: boolean | string = false) {
   const recap = buildRecap(s.data, -new Date().getTimezoneOffset(), null);
   const avatar = s.face ? await loadImage(URL.createObjectURL(s.face)) : null;
   const noViews = !s.data.demo && s.data.source !== 'analytics' && !s.data.tweets.some((t) => t.views > 0);
-  openRecap(recap, avatar, siteUrl('/c/' + challengeCode(recap)), true, noViews ? () => reachSheet(s) : undefined, at);
-  if (player) void fillFaces(s.data, recap, player);
+  const p = await openRecap(recap, avatar, siteUrl('/c/' + challengeCode(recap)), true, noViews ? () => reachSheet(s) : undefined, at);
+  if (p) void fillFaces(s.data, recap, p);
 }
 
 // The X archive keeps no views, but X Analytics has them: its file goes into the report day by day,
@@ -600,8 +535,8 @@ async function yearPage(year: number) {
   const pic = mine?.face ?? all.face;
   const avatar = pic ? await loadImage(URL.createObjectURL(pic)) : null;
   if (my !== token) return;
-  openRecap(recap, avatar, siteUrl());
-  if (player) void fillFaces(data, recap, player);
+  const p = await openRecap(recap, avatar, siteUrl());
+  if (p) void fillFaces(data, recap, p);
 }
 
 function ownStart(title: string) {
@@ -829,98 +764,6 @@ function collectPage() {
 }
 
 // ---------- sheets ----------
-function sheet(title: string, body: string): HTMLElement {
-  document.querySelector('.sheet')?.remove();
-  const s = document.createElement('div');
-  s.className = 'sheet';
-  s.innerHTML = `<div class="spanel"><header><h2>${h(title)}</h2><button class="sx" aria-label="Close">Close</button></header>${body}</div>`;
-  s.onclick = (e) => {
-    if (e.target === s || (e.target as HTMLElement).classList.contains('sx')) s.remove();
-  };
-  document.body.append(s);
-  return s;
-}
-
-interface ShareOpt {
-  title: string;
-  name: string;
-  text: string;
-  url: string;
-  kinds?: { kind: string; name: string }[];
-  orient?: boolean;
-  render: (kind: string, wide: boolean) => HTMLCanvasElement;
-  video?: (onProgress: (done: number) => void) => Promise<{ blob: Blob; ext: string }>;
-  textFor?: (kind: string) => string; // the post text when it depends on the picture
-  start?: string; // the picture to open on
-  wide?: boolean; // and its orientation, as picked on the last card
-}
-
-function shareSheet(o: ShareOpt) {
-  const pick = !!o.kinds || !!o.orient;
-  let kind = o.kinds?.find((k) => k.kind === o.start)?.kind ?? o.kinds?.[0].kind ?? '';
-  let wide = pick && (o.wide ?? true); // unless picked, the wide one: an X post shows it uncropped
-  const s = sheet(
-    o.title,
-    `${o.kinds ? `<div class="seg" id="kinds">${o.kinds.map((k) => `<button data-k="${k.kind}" class="${k.kind === kind ? 'on' : ''}">${k.name}</button>`).join('')}</div>` : ''}
-     ${pick ? `<div class="seg" id="orient"><button data-w="1" class="${wide ? 'on' : ''}">Wide, for a post</button><button data-w="0" class="${wide ? '' : 'on'}">Tall, for stories</button></div>` : ''}
-     <div class="sprev" id="sprev"></div>
-     <div class="sact">
-       <button class="btn red" id="scopy">Copy image</button>
-       <button class="btn" id="ssave">Save</button>
-       <a class="btn" id="spost" target="_blank" rel="noopener">Post on X</a>
-       ${o.video ? '<button class="btn svideo" id="svideo">Save a 30-second video with music</button>' : ''}
-     </div>
-     <p class="snote" id="snote">Copy the image, press Post on X and paste it into the post</p>`,
-  );
-  const prev = s.querySelector('#sprev')!;
-  const note = s.querySelector('#snote')!;
-  let cv: HTMLCanvasElement;
-  const text = () => o.textFor?.(kind) ?? o.text;
-  const draw = () => {
-    cv = o.render(kind, wide);
-    prev.innerHTML = '';
-    prev.append(cv);
-    prev.classList.toggle('wide', cv.width > cv.height);
-    (s.querySelector('#spost') as HTMLAnchorElement).href = `https://x.com/intent/post?${new URLSearchParams({ text: text(), url: o.url })}`;
-  };
-  draw();
-  s.querySelector('#kinds')?.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
-    kind = b.dataset.k!;
-    s.querySelectorAll('#kinds button').forEach((x) => x.classList.toggle('on', x === b));
-    draw();
-  });
-  s.querySelector('#orient')?.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
-    wide = b.dataset.w === '1';
-    s.querySelectorAll('#orient button').forEach((x) => x.classList.toggle('on', x === b));
-    draw();
-  });
-  (s.querySelector('#scopy') as HTMLElement).onclick = async () => {
-    note.textContent = (await copyPicture(cv)) ? 'Copied, now press Post on X and paste it' : 'This browser cannot copy images, so use Save instead';
-  };
-  (s.querySelector('#ssave') as HTMLElement).onclick = async () => {
-    if (await savePicture(cv, o.name, `${text()} ${o.url}`)) note.textContent = 'Saved';
-  };
-  const vb = s.querySelector('#svideo') as HTMLButtonElement | null;
-  if (vb)
-    vb.onclick = async () => {
-      vb.disabled = true;
-      note.textContent = 'Recording takes about 30 seconds, so keep this tab in front';
-      try {
-        const v = await o.video!((p) => (vb.textContent = `Recording ${Math.round(p * 100)}%`));
-        saveFile(`${o.name}.${v.ext}`, v.blob);
-        note.textContent = v.ext === 'mp4' ? 'Video saved: attach it to your post and it autoplays in the timeline' : 'Saved as WebM, which X does not take: convert it to MP4 or record in Chrome';
-      } catch (e) {
-        note.textContent = (e as Error).message || 'Recording did not work in this browser';
-      }
-      vb.textContent = 'Save a 30-second video with music';
-      vb.disabled = false;
-    };
-}
-
 function supportSheet() {
   const s = sheet(
     'Support the project',
@@ -958,8 +801,8 @@ function privacySheet() {
        <p>Search, the best time, the clean-up and the rest work on the posts saved in this browser and send them nowhere. The prompt from Write like me has some of your posts in it, and they go to an AI only if you paste it there.</p>
        <h3>Profile pictures</h3>
        <p>To draw the people in your circle, your browser asks unavatar.io, a public service that finds profile pictures, for theirs by handle. It asks for yours when the report comes from X Analytics files, and for the author's when you make a picture of a post. The service gets those handles and nothing from your posts.</p>
-       <h3>Challenge links</h3>
-       <p>A challenge link carries your handle, name, picture and headline numbers, so send it only to people you are happy to show them to.</p>
+       <h3>Battles</h3>
+       <p>A challenge link carries your handle, name, picture and headline numbers, so send it only to people you are happy to show them to. The links you open are kept in this browser for your table. When X shortens a link you paste there, our server asks X where it leads.</p>
        <p class="pfine">Visits are counted by Vercel Web Analytics without cookies, and Postmortem is not affiliated with X Corp.</p>
      </div>
      ${mine ? `<button class="btn" id="forget">Remove @${h(mine)}'s report from this browser</button>` : ''}`,
@@ -973,6 +816,7 @@ function privacySheet() {
         return;
       }
       await clearMine();
+      rememberMe(null);
       s.remove();
       nav('/');
     };
@@ -1043,6 +887,7 @@ function landing(ch?: Challenge) {
       <header class="top">
         <a class="logo" href="/" data-nav>postmortem</a>
         <nav>
+          <a class="tlink" href="/battle" data-nav>Battles</a>
           <a class="tlink" href="/tools" data-nav>Tools</a>
           ${codeButton(cfg)}
           ${cfg.wallets.length ? '<button class="tlink" id="support">Support</button>' : ''}
@@ -1055,7 +900,7 @@ function landing(ch?: Challenge) {
             ch
               ? `<div class="vsby">${ch.i ? `<img src="${h(ch.i)}" alt="" referrerpolicy="no-referrer" />` : `<b>${h((ch.n[0] || ch.h[0]).toUpperCase())}</b>`}<p class="eyebrow">A challenge for ${ch.y}</p></div>
           <h1>@${h(ch.h)} <em>challenged you</em></h1>
-          <p class="lede">${h(ch.n)} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${h(ch.t)}` : ''}. Make your own report to see which of you wins over seven rounds.</p>`
+          <p class="lede">${h(ch.n)} posted ${num(ch.p)} times in ${ch.y}${ch.t ? ` and was diagnosed as ${h(ch.t)}` : ''}. Make your own report and the two of you go seven rounds. Followers do not count.</p>`
               : `<p class="eyebrow">${cfg.year} in review, for X</p>
           <h1>Your year on X, <em>examined</em></h1>
           <p class="lede">We read every post you made in ${cfg.year} and turn it into about twenty cards, from your busiest hour to the posts nobody liked. Your posts stay in your own browser.</p>`
@@ -1151,22 +996,17 @@ function landing(ch?: Challenge) {
       </div>
       <div class="wgrid" id="wall"></div>
     </section>
-    ${cfg.demo ? `<section class="fight rv">
-      <div>
-        <h2>Settle it</h2>
-        <p class="lede">Two handles go seven rounds on this year's numbers, and the winner gets the poster.</p>
-      </div>
-      <form class="bform" id="bf2">
-        <label>@<input name="a" placeholder="you" maxlength="15" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
-        <span class="vs">vs</span>
-        <label>@<input name="b" placeholder="them" maxlength="15" autocapitalize="off" autocomplete="off" spellcheck="false" /></label>
-        <button class="btn">Fight</button>
-        <p class="ferr" id="bf2err"></p>
-      </form>
-    </section>` : ''}
     <section class="inside">
       <div class="ihead rv"><h2>What you <em>get</em></h2><p>Drag the strip: every card in it comes from a real report</p></div>
       <div class="film" id="film"></div>
+    </section>
+    <section class="fight">
+      <div class="rv">
+        <h2>Settle it</h2>
+        <p class="lede">Two years go seven rounds against each other, and followers do not count, so a small account can take a big one. Send a friend your link, or open a cup for everyone who follows you.</p>
+        <a class="btn" href="/battle" data-nav>Start a battle</a>
+      </div>
+      <button class="fposter rv" id="fposter" aria-label="Play the example again"></button>
     </section>
     <section class="also" id="tools">
       <div class="ihead rv"><h2>For the rest of <em>the year</em></h2><p>Tools for the same posts, just as free and just as private</p></div>
@@ -1182,12 +1022,10 @@ function landing(ch?: Challenge) {
       if (!HANDLE.test(v)) return void (document.getElementById('askerr')!.textContent = 'That does not look like an X handle');
       nav('/' + v);
     };
-  const bf = document.getElementById('bf2') as HTMLFormElement | null;
-  if (bf)
-    bf.onsubmit = (e) => {
-      e.preventDefault();
-      submitBattle(bf, document.getElementById('bf2err')!);
-    };
+  const fp = document.getElementById('fposter')!;
+  void loadFonts().then(() => {
+    if (fp.isConnected) fp.onclick = play(fp, true, exampleDuel(cfg), cfg, () => fp.isConnected);
+  });
   // The collector travels inside the bookmark itself: X does not let a page load scripts from elsewhere.
   const bm = document.getElementById('bm') as HTMLAnchorElement;
   const code = collectorSrc
@@ -1252,7 +1090,7 @@ function landing(ch?: Challenge) {
     .then((j: { opened: number; wall: WallItem[] }) => {
       if (my !== token) return;
       wallSection(j.opened, j.wall);
-      void heroCards(j.wall[0]?.handle);
+      void heroCards(j.wall[0]?.handle, ch);
       // the newest report the server keeps doubles as the example
       const ex = document.getElementById('example') as HTMLAnchorElement | null;
       if (ex && j.wall[0]) {
@@ -1314,8 +1152,7 @@ function winterLanding(hero: HTMLElement) {
   }
   document.querySelectorAll<HTMLElement>('.hero h1, .free h2, .inside h2, .also h2').forEach(snowHeading);
   const inside = document.querySelector('.inside');
-  // (under the red battle section of the demo build the white would look pasted on)
-  if (inside && !inside.previousElementSibling?.classList.contains('fight')) {
+  if (inside) {
     const ice = document.createElement('div');
     ice.className = 'icicles';
     ice.innerHTML = iciclesSvg('#f3f3f1');
@@ -1343,8 +1180,9 @@ function wallSection(opened: number, wall: WallItem[]) {
   });
 }
 
-// Three real cards as a preview: from the newest file on the wall when there is one, else from a made-up account.
-async function heroCards(handle?: string) {
+// Three real cards as a preview: from the newest file on the wall when there is one, else from a made-up
+// account. Under a challenge link its picture stands in front.
+async function heroCards(handle?: string, ch?: Challenge) {
   await loadFonts();
   const box = document.getElementById('hcards');
   if (!box) return;
@@ -1358,7 +1196,7 @@ async function heroCards(handle?: string) {
     }
   }
   if (!recap) recap = buildRecap(demoDataset('your_handle', cfg.year), -new Date().getTimezoneOffset());
-  if (!document.body.contains(box)) return;
+  if (!box.isConnected) return;
   const cards = buildCards(recap);
   const portrait = makePortrait(avatar, recap.user.name[0] || 'Y');
   const tiles = new Map<string, HTMLCanvasElement>();
@@ -1371,19 +1209,16 @@ async function heroCards(handle?: string) {
     }),
   );
   const who = (hd: string) => tiles.get(hd) ?? makePortrait(null, hd[0] || '?', 200)();
-  // every card is drawn once at full size, then kept as a small copy
+  // every card is drawn at full size, then kept as a small copy
   const big = document.createElement('canvas');
   big.width = W;
   big.height = H;
   // the last card is the share picture, here in the first style
-  let shot: HTMLCanvasElement | null = null;
   const pic = () => {
-    if (!shot) {
-      shot = document.createElement('canvas');
-      shot.width = W;
-      shot.height = H;
-      drawFinale(shot.getContext('2d')!, FINALES[0].kind, false, recap!, cfg, portrait, who);
-    }
+    const shot = document.createElement('canvas');
+    shot.width = W;
+    shot.height = H;
+    drawFinale(shot.getContext('2d')!, FINALES[0].kind, false, recap!, cfg, portrait, who);
     return shot;
   };
   const small = (i: number, w: number) => {
@@ -1395,29 +1230,74 @@ async function heroCards(handle?: string) {
     cv.getContext('2d')!.drawImage(big, 0, 0, cv.width, cv.height);
     return cv;
   };
-  const pick = ['cover', (recap.burst?.count ?? 0) >= 20 ? 'burst' : 'likes', 'latest', 'volume', 'calendar'].filter((id) => cards.some((c) => c.id === id)).slice(0, 3);
-  for (const id of pick) {
-    const i = cards.findIndex((c) => c.id === id);
+  const pick = ['cover', (recap.burst?.count ?? 0) >= 20 ? 'burst' : 'likes', 'latest', 'volume', 'calendar'].map((id) => cards.findIndex((c) => c.id === id)).filter((i) => i >= 0).slice(0, ch ? 2 : 3);
+  const deal = (cv: HTMLCanvasElement) => {
     // in a frame of its own, which the snow can sit on
     const card = document.createElement('div');
     card.className = 'hc';
-    card.append(small(i, 720));
+    card.append(cv);
     box.append(card);
-  }
-  guideCards([...box.querySelectorAll('canvas')]);
-  // the strip is further down the page, so it can wait a moment for the faces
-  await Promise.race([facesIn, new Promise((res) => setTimeout(res, 3000))]);
-  const film = document.getElementById('film');
-  if (!film || !document.body.contains(film)) return;
-  cards.forEach((card, i) => {
-    if (card.guess) return;
-    const fig = document.createElement('figure');
-    fig.append(small(i, 432));
-    const cap = document.createElement('figcaption');
-    cap.textContent = card.label;
-    fig.append(cap);
-    film.append(fig);
+  };
+  // On a slow line cards are shown plain and drawn again, in place, once the things on them are here.
+  const settle = async (ask: Promise<unknown>, ms: number, show: () => [HTMLCanvasElement, number][]) => {
+    let here = false;
+    await soon(ask.then(() => (here = true)), ms);
+    const shown = show();
+    if (!here) void ask.then(() => shown.forEach(([cv, i]) => cv.isConnected && cv.getContext('2d')!.drawImage(small(i, cv.width), 0, 0)));
+  };
+  for (const i of pick) small(i, 9); // drawn for nothing, to ask for the things on them
+  const asked = artSoFar();
+  const dare = ch ? await dareCanvas(ch, cfg) : null;
+  await settle(asked, 3000, () => {
+    if (!box.isConnected) return [];
+    if (dare) deal(dare);
+    return pick.map((i) => {
+      const cv = small(i, 720);
+      deal(cv);
+      return [cv, i];
+    });
   });
+  if (!box.isConnected) return;
+  void asked.then(() => guideCards(pick.map((i) => small(i, 720))));
+
+  // the strip is further down the page: its cards are drawn when it comes near, one at a time
+  const film = document.getElementById('film');
+  if (!film) return;
+  await new Promise<void>((res) => {
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (io.disconnect(), res()), { rootMargin: '900px 0px' });
+    io.observe(film);
+  });
+  const breath = () => new Promise((res) => setTimeout(res, 16));
+  const strip = cards.flatMap((c, i) => (c.guess ? [] : [i]));
+  // each has its place from the start, so the page does not jump
+  const spots = strip.map((i) => {
+    const fig = document.createElement('figure');
+    const cv = document.createElement('canvas');
+    cv.width = 432;
+    cv.height = 768;
+    const cap = document.createElement('figcaption');
+    cap.textContent = cards[i].label;
+    fig.append(cv, cap);
+    film.append(fig);
+    return cv;
+  });
+  for (const i of strip) {
+    small(i, 9);
+    await breath();
+  }
+  let here = false;
+  const all = Promise.all([facesIn, artReady()]).then(() => (here = true));
+  await soon(all, 4000);
+  const fill = async () => {
+    for (const [k, i] of strip.entries()) {
+      if (!film.isConnected) return;
+      spots[k].getContext('2d')!.drawImage(small(i, 432), 0, 0);
+      await breath();
+    }
+  };
+  const plain = !here;
+  await fill();
+  if (plain) void all.then(fill);
   // the strip drifts on its own until someone takes hold of it
   let busy = false;
   let dir = 1;

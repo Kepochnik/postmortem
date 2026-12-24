@@ -81,6 +81,14 @@ export function readChallenge(code: string): Challenge | null {
   };
 }
 
+// The challenges in a text someone pasted: the codes in links to this site, and X's own short links, which
+// may lead to one.
+export function codesIn(text: string): { codes: string[]; short: string[] } {
+  const codes = [...text.matchAll(/\/c\/([A-Za-z0-9_-]{20,1200})/g)].map((m) => m[1]).filter((c) => readChallenge(c));
+  const short = text.match(/https?:\/\/t\.co\/[A-Za-z0-9]{1,20}/g) ?? [];
+  return { codes: [...new Set(codes)].slice(0, 60), short: [...new Set(short)].slice(0, 60) };
+}
+
 export const fighterOf = (c: Challenge): Fighter => ({
   year: c.y,
   user: { handle: c.h, name: c.n },

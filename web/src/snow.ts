@@ -1,5 +1,5 @@
-// Winter. Snow falls on the site and settles on whatever it lands on: buttons and plashki, faces,
-// cards and the big letters, on the page and in the report's cards, pictures and video.
+// Winter. Snow falls on the page and in the pictures, and on the page it settles on what it lands on:
+// buttons, cards and the big letters. (The things on the cards were shot with snow on them, see art.ts.)
 // It is on from the first of December to the fifteenth of January; ?snow=1 or ?snow=0 in the
 // address forces it either way, to look at it out of season.
 
@@ -211,50 +211,6 @@ export function capRect(c: Ctx2, x: number, y: number, w: number, h: number, r: 
   if (s) c.drawImage(s.cv, x + s.x, y + s.y);
 }
 
-// Snow on a round thing (a face), on its top. scale: for one that is popping into place.
-export function capCircle(c: Ctx2, cx: number, cy: number, R: number, seed = 1, scale = 1) {
-  if (!WINTER || R < 6 || scale <= 0) return;
-  const T = clamp(R * 0.17, 3, 40);
-  const s = remember(`c${Math.round(R)}s${seed}`, () => {
-    const n = Math.max(14, Math.ceil((R * 1.94) / Math.max(0.75, T / 7)));
-    const xs: number[] = [];
-    const top: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = -R * 0.97 + (i / (n - 1)) * R * 1.94;
-      xs.push(x);
-      top.push(-Math.sqrt(Math.max(0, R * R - x * x)));
-    }
-    const o = outline(xs, top, T, seed * 977 + Math.round(R), 1);
-    return o ? render([o], T) : null;
-  });
-  if (!s) return;
-  if (scale === 1) return void c.drawImage(s.cv, cx + s.x, cy + s.y);
-  c.save();
-  c.translate(cx, cy);
-  c.scale(scale, scale);
-  c.drawImage(s.cv, s.x, s.y);
-  c.restore();
-}
-
-// Snow on the top of an oval (rx across, ry up and down).
-export function capOval(c: Ctx2, cx: number, cy: number, rx: number, ry: number, seed = 1) {
-  if (!WINTER || rx < 8) return;
-  const T = clamp(ry * 0.3, 4, 26);
-  const s = remember(`o${Math.round(rx)}x${Math.round(ry)}s${seed}`, () => {
-    const n = Math.max(14, Math.ceil((rx * 1.94) / Math.max(0.75, T / 7)));
-    const xs: number[] = [];
-    const top: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = -rx * 0.97 + (i / (n - 1)) * rx * 1.94;
-      xs.push(x);
-      top.push(-ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)));
-    }
-    const o = outline(xs, top, T, seed * 977 + 5, Math.min(2, Math.floor(rx / (T * 5))));
-    return o ? render([o], T) : null;
-  });
-  if (s) c.drawImage(s.cv, cx + s.x, cy + s.y);
-}
-
 // Snow on whatever is drawn on an alpha canvas: it settles on the highest ink in each column of
 // every band (a line of letters), where the shape is level enough to hold it.
 // (`k` is the scale `src` was drawn at against the snow's own units: the outline comes back in those)
@@ -307,42 +263,6 @@ function skySnow(src: HTMLCanvasElement, bands: [number, number][], T: number, s
     }
   }
   return render(outs, T);
-}
-
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-// Snow on letters drawn by `draw` inside the box (lines of text, one band each), worked out once and
-// kept. The key names the text and its setting, not where it stands, so it is drawn relative to the box.
-export function snowInk(c: Ctx2, key: string, box: Box, bands: [number, number][], size: number, draw: (cc: Ctx2) => void, alpha = 1) {
-  if (!WINTER || alpha <= 0) return;
-  const T = clamp(size * 0.075, 3, 34);
-  const s = remember('i' + key, () => {
-    const M = Math.ceil(T * 2.6);
-    const w = Math.ceil(box.w) + M * 2;
-    const h = Math.ceil(box.h) + M * 2;
-    if (w * h > 8e6) return null;
-    // big letters are read at half size: reading the pixels back is the slow part, it happens in
-    // the middle of a playing card, and their snow needs no finer grain than that
-    const k = size >= 100 ? 0.5 : 1;
-    const src = document.createElement('canvas');
-    src.width = Math.ceil(w * k);
-    src.height = Math.ceil(h * k);
-    const sc = src.getContext('2d', { willReadFrequently: true })!;
-    sc.scale(k, k);
-    sc.translate(M - box.x, M - box.y);
-    draw(sc);
-    const sp = skySnow(src, bands.map(([a, b]) => [a - box.y + M, b - box.y + M]), T, hashOf(key), k);
-    return sp && { cv: sp.cv, x: sp.x - M, y: sp.y - M };
-  });
-  if (!s) return;
-  c.save();
-  c.globalAlpha *= alpha;
-  c.drawImage(s.cv, box.x + s.x, box.y + s.y);
-  c.restore();
 }
 
 // ---------- falling snow ----------
@@ -442,7 +362,7 @@ function flakeSet(w: number, h: number, seed: number, density: number, scale: nu
   add(n(48), 8, 12, 46, 70, 0.42, 0.62, 0); // far off: small, slow and faint
   add(n(30), 13, 19, 80, 115, 0.7, 0.88, 0);
   add(n(9), 22, 32, 135, 185, 0.8, 0.95, 1); // close: big and soft
-  add(n(4), 28, 44, 62, 95, 0.55, 0.8, 2); // crystals, a few
+  if (scale < 0.7) add(n(4), 28, 44, 62, 95, 0.55, 0.8, 2); // crystals, a few, on the page only
   if (sets.size > 24) sets.delete(sets.keys().next().value!);
   sets.set(key, fs);
   return fs;
@@ -621,8 +541,9 @@ function defs() {
   document.body.append(d.firstElementChild!);
 }
 
-// What the snow settles on, on the page. (Not the bookmark button: it is dragged to the bookmarks bar.)
-const CAPPED = '.btn:not(.bm), .maker, .wtag, .wayseg, .way, .film figure, .hcards .hc, .pbtn, .plink, .pside, .pfinal .big, .pfinal .porient, .tnav, .tcard, .tyear, .tsrc.made';
+// What the snow settles on, on the page. (Not the bookmark button: it is dragged to the bookmarks bar. Nor a
+// light button on a white row, where white snow looks like dirt.)
+const CAPPED = '.btn:not(.bm, .flat, .sact .btn:not(.red)), .maker, .wtag, .wayseg, .way, .film figure, .hcards .hc, .pbtn, .pside, .pfinal .big, .pfinal .porient, .tnav, .tcard, .tyear, .tsrc.made';
 const made = new WeakMap<Element, string>(); // the size its snow was made for
 
 function capEl(el: HTMLElement) {

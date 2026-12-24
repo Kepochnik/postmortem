@@ -94,5 +94,5 @@ export async function clearMine(): Promise<void> {
       for (const k of ['mine', 'all', 'faces']) kv.delete(k);
     });
   } catch {}
-  for (const k of ['pm-mine', 'pm-all', 'pm-at', 'pm-vs', 'pm-keep']) localStorage.removeItem(k);
+  for (const k of ['pm-mine', 'pm-all', 'pm-at', 'pm-vs', 'pm-foes', 'pm-keep']) localStorage.removeItem(k);
 }

@@ -3,10 +3,15 @@ import type { Recap, SiteConfig } from '../../shared/types.ts';
 import { num } from '../../shared/stats.ts';
 import { type Card, buildCards } from './cards.ts';
 import { FINALES, drawFinale, sizeOf } from './finale.ts';
+import { artReady, artSoFar } from './art.ts';
 import { BEAT, FINAL, H, type K, W, loadImage, makePortrait } from './kit.ts';
-import { RecapMusic } from './music.ts';
+import { RecapMusic, pulseAt } from './music.ts';
+import { faceOf } from './faces.ts';
+import { type Clip, type Progress, film } from './film.ts';
 import { makerHtml } from './maker.ts';
 import { WINTER, snowfall } from './snow.ts';
+
+const SLOT = BEAT * 4; // how long a card stays on in the clip
 
 export interface PlayerHooks {
   onClose: () => void;
@@ -15,7 +20,6 @@ export interface PlayerHooks {
   onShareCircle: () => void;
   onChallenge?: () => void; // not on a past year's report: a friend would have only this one to answer with
   vs?: { handle: string; go: () => void }; // a friend's challenge is waiting for this report
-  onBattle: () => void;
   onSupport: () => void;
   onReach?: () => void; // the posts came without views (the X archive): the year's total can be typed in
 }
@@ -57,6 +61,8 @@ export class Player {
   private snowOff: (() => void) | null = null; // the snow falling around the card
   private faces = new Map<string, HTMLCanvasElement>();
   private facesWait: Promise<void>;
+  first!: Promise<void>; // the things on the first cards are here
+  artWait!: Promise<void>; // and all the rest
   // The share picture styles offered on the last card, the one picked, tall or wide, and each one drawn once.
   private kinds: typeof FINALES;
   private style = 0;
@@ -102,13 +108,15 @@ export class Player {
     this.facesWait = Promise.all(
       r.people.slice(0, 11).map(async (p) => {
         const url = r.faces?.[p.handle];
-        const img = url ? await loadImage(url, true) : null;
+        // an address X no longer keeps means that the picture was changed since
+        const img = url ? ((await loadImage(url, true)) ?? (await faceOf(p.handle))) : null;
         if (img) this.faces.set(p.handle, makePortrait(img, p.handle[0], 200)());
       }),
     ).then(() => {
       this.pics.clear();
       this.picsVer++;
     });
+    this.warm();
     this.root = el('div', 'player');
     const stage = el('div', 'stage');
     this.cv = document.createElement('canvas');
@@ -126,10 +134,7 @@ export class Player {
     const close = el('button', 'pbtn', 'Close');
     top.append(this.muteBtn, close);
     this.btns = top;
-    const foot = el('div', 'pfoot');
-    const shareCard = el('button', 'plink', 'Share this card');
-    const shareAll = el('button', 'plink', 'Share report');
-    foot.append(shareCard, shareAll);
+    const shareCard = el('button', 'pbtn pshare', 'Share this card');
     const follow = `<a class="big ghost" target="_blank" rel="noopener" href="https://x.com/intent/follow?screen_name=${cfg.promo}">Follow @${cfg.promo}</a>`;
     this.finalUi = el(
       'div',
@@ -149,7 +154,7 @@ export class Player {
        <div class="row">
          ${hooks.vs ? '<button data-a="report" class="big">Share report</button>' : ''}
          ${r.people.length >= 4 ? '<button data-a="circle" class="big">Tag your circle</button>' : ''}
-         ${hooks.vs || !hooks.onChallenge ? '' : cfg.demo ? '<button data-a="battle" class="big">Battle a friend</button>' : '<button data-a="challenge" class="big">Challenge a friend</button>'}
+         ${hooks.vs || !hooks.onChallenge ? '' : '<button data-a="challenge" class="big">Battle a friend</button>'}
        </div>
        <div class="row">
          ${follow}
@@ -161,7 +166,7 @@ export class Player {
     this.pauseTag = el('div', 'ppause', 'Paused');
     this.stage = stage;
     this.pwide.className = 'pwide';
-    stage.append(this.cv, this.pwide, bars, top, foot, this.finalUi, this.pauseTag, this.fx);
+    stage.append(this.cv, this.pwide, bars, shareCard, top, this.finalUi, this.pauseTag, this.fx);
     const prev = el('button', 'pside left', '&larr;');
     const next = el('button', 'pside right', '&rarr;');
     // Wide screens get the left page of the spread: the subject and the contents of the file.
@@ -191,7 +196,7 @@ export class Player {
       const idx = this.i;
       this.hooks.onShareCard(() => this.exportCard(idx), `postmortem-${r.user.handle}-${this.cards[idx].id}`);
     };
-    shareAll.onclick = () => this.hooks.onShareReport(this.kinds[this.style].kind, this.wide);
+
     this.finalUi.onclick = (e) => {
       const s = (e.target as HTMLElement).closest('[data-s]')?.getAttribute('data-s');
       if (s) return this.setStyle(Number(s));
@@ -202,7 +207,6 @@ export class Player {
       if (a === 'circle') this.hooks.onShareCircle();
       if (a === 'challenge') this.hooks.onChallenge?.();
       if (a === 'vs') this.hooks.vs?.go();
-      if (a === 'battle') this.hooks.onBattle();
       if (a === 'support') this.hooks.onSupport();
       if (a === 'again') this.jump(0);
       if (a === 'reach') this.hooks.onReach?.();
@@ -240,6 +244,24 @@ export class Player {
     };
     window.addEventListener('keydown', this.onKey);
     this.setMuted(this.muted);
+  }
+
+  // Every card and share picture is drawn once on a scrap of canvas, which asks for all the things on them
+  // in the order they will be needed.
+  private warm() {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 4;
+    const c = cv.getContext('2d')!;
+    this.cards.forEach((card, i) => {
+      if (card.id === 'summary') return;
+      card.draw({ ...this.makeK(c, i, FINAL, false), answer: card.guess?.correct ?? null });
+      if (i === 1) this.first = artSoFar();
+    });
+    for (const f of this.kinds) for (const wide of [false, true]) drawFinale(c, f.kind, wide, this.r, this.cfg, this.portrait, this.who);
+    this.artWait = artReady().then(() => {
+      this.pics.clear();
+      this.picsVer++;
+    });
   }
 
   // at: the card to open on, the last one after the reach was typed in
@@ -434,7 +456,7 @@ export class Player {
       avatar: this.avatar,
       pic: this.pic,
       roomy: !!this.hooks.onReach,
-      full: this.root.classList.contains('end'),
+      full: !!this.root?.classList.contains('end'),
     };
   }
 
@@ -492,84 +514,30 @@ export class Player {
   }
 
   // A clip for the timeline, about half a minute: the strongest cards cut on the beat, with the soundtrack.
-  // Drawn in real time on a spare canvas; the music plays into the recording, not the speakers.
-  async record(onProgress: (done: number) => void): Promise<{ blob: Blob; ext: string }> {
-    const cv = document.createElement('canvas');
-    cv.width = W;
-    cv.height = H;
-    const c = cv.getContext('2d')!;
-    let music: RecapMusic | null = null;
-    try {
-      music = new RecapMusic({ capture: true });
-    } catch {
-      music = null;
-    }
-    const audio = music?.stream?.getAudioTracks() ?? [];
-    const types = audio.length
-      ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-      : ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-    const mime = types.find((m) => MediaRecorder.isTypeSupported(m));
-    if (!mime) {
-      music?.stop();
-      throw new Error('This browser cannot record video');
-    }
+  // A bar a card, so eight of them take one verse of the song; the summary stays on while its last note rings.
+  clipLength() {
+    return (this.reel().length - 1) * SLOT + BEAT * 7;
+  }
+  async record(onProgress: Progress): Promise<Clip> {
+    await this.artWait;
     const seq = this.reel();
-    const SLOT = BEAT * 8; // two bars a card
-    const LAST = BEAT * 12; // the summary stays a bar longer
-    const total = (seq.length - 1) * SLOT + LAST;
-    const SPEED = 1.5; // the cards were timed for reading; the clip moves faster
-    const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...audio]);
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 });
-    const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const stopped = new Promise<void>((res) => (rec.onstop = () => res()));
+    const SPEED = 1.7; // the cards were timed for reading; the clip moves faster
+    // The cover is there from the first frame, which is what stands for a video until it is played, and it
+    // makes no sound: the music comes in out of silence.
+    const COVER = 1.2;
+    const chimes = seq.flatMap((i, n) => (n && this.cards[i].boom !== undefined ? [{ kind: 'reveal' as const, at: n * SLOT + this.cards[i].boom / SPEED }] : []));
+    const draw = (c: CanvasRenderingContext2D, t: number) => {
+      const n = Math.min(seq.length - 1, Math.floor(t / SLOT));
+      // the last card is drawn as a finished page, which ends on "Now do yours"
+      this.cards[seq[n]].draw(this.makeK(c, seq[n], (t - n * SLOT) * SPEED + (n ? 0 : COVER), n < seq.length - 1, pulseAt(t), t));
+    };
     const wasPaused = this.paused;
     this.paused = true;
-    const boomed = new Set<number>();
-    const draw = (t: number) => {
-      const n = Math.min(seq.length - 1, Math.floor(t / SLOT));
-      const i = seq[n];
-      const ct = (t - n * SLOT) * SPEED;
-      const card = this.cards[i];
-      if (card.boom !== undefined && ct >= card.boom && !boomed.has(n)) {
-        boomed.add(n);
-        music?.fx('reveal');
-      }
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.globalAlpha = 1;
-      // the last card is drawn as a finished page, which ends on "Now do yours"
-      card.draw(this.makeK(c, i, ct, n < seq.length - 1, music?.pulse() ?? 0, t));
-    };
     try {
-      draw(0);
-      rec.start();
-      if (music) await music.start(2); // from bar 2 the drop lands on the first cut
-      const t0 = performance.now();
-      const clock = () => (music?.running ? music.elapsed() : (performance.now() - t0) / 1000);
-      let fading = false;
-      await new Promise<void>((res) => {
-        const step = () => {
-          const t = Math.max(0, clock());
-          if (t >= total) return res();
-          if (!fading && t > total - 1.8) {
-            fading = true;
-            music?.fadeOut(1.7);
-          }
-          draw(t);
-          onProgress(t / total);
-          requestAnimationFrame(step);
-        };
-        step();
-      });
-      draw(total);
-      await new Promise((res) => setTimeout(res, 250)); // a last still, so the ending is not clipped
-      rec.stop();
-      await stopped;
+      return await film({ w: W, h: H, total: this.clipLength(), from: 4, bars: seq.length, chimes, draw }, onProgress);
     } finally {
-      music?.stop();
       this.paused = wasPaused;
     }
-    return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.includes('mp4') ? 'mp4' : 'webm' };
   }
   get count() {
     return this.cards.length;

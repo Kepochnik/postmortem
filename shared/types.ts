@@ -197,10 +197,21 @@ export interface Fighter {
 }
 
 export interface BattleRound {
+  id: string;
   name: string;
-  a: string;
+  a: string; // as printed
   b: string;
+  va: number; // the numbers themselves, for the bars
+  vb: number;
   win: 'a' | 'b' | 'tie';
+}
+export interface Battle {
+  rounds: BattleRound[];
+  a: number; // rounds taken
+  b: number;
+  win: 'a' | 'b' | 'tie';
+  verdict: string;
+  line: string; // how the two differ
 }
 
 export interface SiteConfig {

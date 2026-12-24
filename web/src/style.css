@@ -39,6 +39,7 @@ em { font-style: normal; }
 /* ---------- landing ---------- */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px var(--pad); }
 .top nav { display: flex; gap: 28px; align-items: center; }
+.top nav .tlink { white-space: nowrap; }
 /* who made the site (maker.ts): picture in a red ring, handle and a white Follow button */
 .maker { display: inline-flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); color: var(--white); white-space: nowrap; }
 .mk-who { display: flex; align-items: center; gap: 10px; padding-right: 10px; text-decoration: none; }
@@ -59,7 +60,6 @@ em { font-style: normal; }
   .proof .tlink { padding-block: 8px; margin-block: 8px -8px; }
 }
 @media (max-width: 480px) { .top .mk-f, .top .mk-t { display: none; } .top .mk-who { padding-right: 0; } }
-@media (max-width: 360px) { .top .logo { font-size: 20px; } .top .mk-av { width: 34px; height: 34px; } .top .mk-t b { font-size: 14px; } }
 .hero { --mx: 0; --my: 0; background: var(--ink); color: var(--white); min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .hgrid { flex: 1; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: clamp(24px, 4vw, 80px); align-items: center; padding: 10px var(--pad) clamp(40px, 6vw, 90px); }
 .hero h1 { font-size: clamp(56px, 7.4vw, 136px); margin: 18px 0 28px; text-wrap: balance; }
@@ -190,14 +190,13 @@ em { font-style: normal; }
 .wnext { background: none; box-shadow: inset 0 0 0 2px rgba(11, 11, 12, 0.2); }
 .wnext .wph { background: var(--red); font-size: 0; }
 
-.fight { background: var(--red); display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; padding: clamp(70px, 9vw, 140px) var(--pad); }
-.fight h2 { font-size: clamp(56px, 8vw, 140px); margin: 6px 0 18px; }
-.bform { display: grid; gap: 10px; }
-.bform label { display: flex; align-items: center; gap: 6px; background: var(--white); color: var(--ink); border-radius: 999px; min-height: 60px; padding: 0 24px; font-weight: 700; font-size: 20px; }
-.bform input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-weight: 700; }
-.bform input::placeholder { color: rgba(11, 11, 12, 0.3); }
-.bform .vs { font-weight: 800; font-size: 18px; text-align: center; }
-.fight .ferr { color: var(--ink); }
+/* the battles, with an example that plays */
+.fight { background: var(--red); display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: clamp(30px, 5vw, 90px); align-items: center; padding: clamp(70px, 9vw, 140px) var(--pad); }
+.fight h2 { font-size: clamp(56px, 8vw, 140px); margin: 6px 0 22px; }
+.fight .lede { opacity: 0.86; }
+.fight .btn { margin-top: 30px; min-height: 64px; padding: 0 34px; font-size: 19px; }
+.fposter { display: block; padding: 0; border-radius: clamp(16px, 1.8vw, 28px); overflow: hidden; box-shadow: 0 34px 70px rgba(60, 8, 0, 0.42); }
+.fposter canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 
 .inside { background: var(--ink); color: var(--white); padding: clamp(70px, 9vw, 140px) var(--pad) clamp(50px, 6vw, 90px); overflow: hidden; }
 .inside h2 { font-size: clamp(48px, 6.4vw, 110px); }
@@ -253,12 +252,15 @@ em { font-style: normal; }
 .bars i { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--fg, #fff) 24%, transparent); overflow: hidden; }
 .bars b { display: block; height: 100%; background: var(--fg, #fff); transform-origin: left; transform: scaleX(0); }
 .pbtns { position: absolute; right: 5%; top: 3%; display: flex; gap: 6px; }
-.pbtn, .plink { font-weight: 600; font-size: max(11px, 1.5cqh); padding: 0.8cqh 1.5cqh; border-radius: 999px; background: color-mix(in srgb, var(--fg, #fff) 12%, transparent); color: var(--fg, #fff); transition: background 0.15s; }
-.pbtn:hover, .plink:hover { background: color-mix(in srgb, var(--fg, #fff) 24%, transparent); }
-.pfoot { position: absolute; left: 7.4%; right: 7.4%; bottom: 1.1%; display: flex; justify-content: space-between; }
+/* solid, so they read over knitting and snow */
+.pbtn { font-weight: 600; font-size: max(11px, 1.5cqh); padding: 0.8cqh 1.5cqh; border-radius: 999px; background: color-mix(in srgb, var(--fg, #fff) 14%, var(--bg, #0b0b0c)); color: var(--fg, #fff); transition: background 0.15s; }
+.pbtn:hover { background: color-mix(in srgb, var(--fg, #fff) 26%, var(--bg, #0b0b0c)); }
+.pshare { position: absolute; left: 5%; top: 3%; }
+/* the top of a busy card fades into its colour, so the bars show over knitting */
+.player:not(.last) .stage::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 8cqh; background: linear-gradient(color-mix(in srgb, var(--bg, #0b0b0c) 72%, transparent), transparent); pointer-events: none; }
 .pfinal { position: absolute; left: 7.4%; right: 7.4%; top: 77.5%; display: none; flex-direction: column; gap: 0.8cqh; }
-/* the last card: its own buttons share the picture, so the two links at the foot step aside for it */
-.player.last .pfoot { display: none; }
+/* the last card has buttons of its own to share the picture */
+.player.last .pshare { display: none; }
 /* The picture styles of the last card: one row of small pills, scrolled sideways when it is too long. */
 .pfinal.roomy { top: 73.3%; }
 .pfinal .preach { min-height: 3.4cqh; padding: 0 1.2cqh; border-radius: 999px; font-weight: 600; font-size: 1.45cqh; letter-spacing: -0.01em; color: var(--white); background: rgba(255, 255, 255, 0.08); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s; }
@@ -295,7 +297,7 @@ em { font-style: normal; }
 .pghost.back { animation-name: tossback; }
 @keyframes toss { to { translate: -9% 0; opacity: 0; } }
 @keyframes tossback { to { translate: 9% 0; opacity: 0; } }
-.bars, .pbtns, .pfoot, .pfinal { z-index: 3; }
+.bars, .pbtns, .pshare, .pfinal { z-index: 3; }
 .ppause { position: absolute; z-index: 3; left: 50%; top: 46%; translate: -50% -50%; background: rgba(11, 11, 12, 0.8); color: var(--white); border-radius: 999px; font-weight: 700; font-size: 2cqh; padding: 1.2cqh 2.6cqh; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
 .ppause.on { opacity: 1; }
 .pfx { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
@@ -321,7 +323,7 @@ em { font-style: normal; }
   .ptoc .pt-keys { font-size: 13px; margin-top: 22px; opacity: 0.4; }
   .ptoc .maker { align-self: flex-start; margin-top: 22px; }
   /* The last card: its buttons move here, under the name, and the picture takes the whole card. */
-  .player.end .ptoc ol, .player.end .ptoc .pt-keys, .player.end .pfoot { display: none; }
+  .player.end .ptoc ol, .player.end .ptoc .pt-keys { display: none; }
   .player.end .bars { opacity: 0; }
   /* Sound and Close stand in the corner of the page, off the picture */
   .player.end > .pbtns { position: absolute; top: 22px; right: 26px; gap: 8px; }
@@ -353,7 +355,7 @@ em { font-style: normal; }
 
 /* ---------- sheets ---------- */
 .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(10px); display: flex; align-items: flex-end; justify-content: center; }
-.spanel { width: min(600px, 100%); max-height: 94dvh; overflow: auto; background: var(--white); color: var(--ink); padding: 26px; border-radius: 32px 32px 0 0; display: grid; gap: 16px; }
+.spanel { width: min(600px, 100%); max-height: 94dvh; overflow: auto; background: var(--white); color: var(--ink); padding: 26px; border-radius: 32px 32px 0 0; display: grid; grid-auto-rows: max-content; gap: 16px; }
 @media (min-width: 700px) { .sheet { align-items: center; } .spanel { border-radius: 32px; } }
 .spanel header { display: flex; justify-content: space-between; align-items: center; }
 .spanel h2 { font-size: 30px; letter-spacing: -0.035em; }
@@ -372,24 +374,18 @@ em { font-style: normal; }
 .sact .btn { padding: 0 10px; font-size: 16px; }
 .sact .btn:not(.red) { background: var(--snow); color: var(--ink); }
 .sact .svideo { grid-column: 1 / -1; }
+.sact.four { grid-template-columns: 1fr 1fr; }
 .snote { font-size: 14px; opacity: 0.62; }
+.swhole { justify-self: start; padding: 4px 0; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; }
 .stext { font-size: 17px; line-height: 1.45; }
-.clink input { width: 100%; min-height: 52px; border: 0; border-radius: 16px; background: var(--snow); color: var(--ink); padding: 0 18px; font-family: inherit; font-weight: 600; font-size: 15px; text-overflow: ellipsis; }
-.sact:has(#ccopy), .sact.two { grid-template-columns: 1fr 1fr; }
+
+.sact.two { grid-template-columns: 1fr 1fr; }
 .wallets { display: grid; gap: 12px; }
 .wallet { display: grid; grid-template-columns: 70px 1fr auto; gap: 12px; align-items: center; border-top: 1px solid rgba(11, 11, 12, 0.1); padding-top: 12px; }
 .wallet span { font-weight: 800; font-size: 16px; }
 .wallet code { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
 .wallet .btn { min-height: 40px; font-size: 14px; padding: 0 16px; }
 
-/* ---------- battle ---------- */
-.battle { min-height: 100dvh; background: var(--ink); color: var(--white); }
-.bwrap { display: grid; grid-template-columns: auto minmax(280px, 400px); gap: clamp(24px, 5vw, 80px); justify-content: center; align-items: center; padding: 10px var(--pad) 50px; }
-.bcanvas { height: min(84dvh, 900px); aspect-ratio: 9 / 16; display: block; border-radius: 30px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.bside { display: grid; gap: 12px; }
-.bside h1 { font-size: clamp(34px, 3.6vw, 58px); margin-top: 8px; }
-.bscore { font-weight: 900; font-size: clamp(70px, 8vw, 130px); letter-spacing: -0.05em; line-height: 1; margin-bottom: 10px; }
-.bside .btn:not(.red):not(.ghost) { background: var(--white); color: var(--ink); }
 
 @media (max-width: 860px) {
   .hero { min-height: 0; }
@@ -402,14 +398,17 @@ em { font-style: normal; }
   .way .wtxt { order: 2; }
   .hero h1 { font-size: clamp(52px, 15vw, 110px); }
   .hcards { height: 110vw; }
-  .bwrap { grid-template-columns: 1fr; }
-  .bcanvas { height: auto; width: 100%; }
   .top nav { gap: 16px; }
   .sact { grid-template-columns: 1fr 1fr; }
   .sact .btn.red { grid-column: 1 / -1; }
   .sact.two { grid-template-columns: 1fr; }
+  .sact.four .btn.red { grid-column: auto; }
   .wgrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+/* the header has to fit in one line on every phone */
+@media (max-width: 400px) { .top, .top nav { gap: 12px; } }
+@media (max-width: 374px) { .top .logo { font-size: 20px; } .top .mk-av { width: 34px; height: 34px; } }
+@media (max-width: 340px) { .top .ghl { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hcards .hc { animation: none; } .rv { opacity: 1; translate: 0 0; transition: none; } html { scroll-behavior: auto; } }
 
 /* ---------- winter (snow.ts): from the 1st of December to the 15th of January, or ?snow=1 ---------- */
@@ -420,12 +419,10 @@ em { font-style: normal; }
 /* snow lying on a button, a plashka or a card (an SVG the shape of its top edge) */
 pm-snow { position: absolute; z-index: 2; display: block; pointer-events: none; filter: drop-shadow(0 1.5px 1.2px rgba(6, 16, 32, 0.32)); }
 pm-snow svg { display: block; overflow: visible; }
-:where(.winter) :where(.btn, .maker, .wtag, .way, .film figure, .pbtn, .plink, .pside, .pfinal .big, .pfinal .porient, .tcard, .tyear, .tsrc.made) { position: relative; }
+:where(.winter) :where(.btn, .maker, .wtag, .way, .film figure, .pbtn, .pside, .pfinal .big, .pfinal .porient, .tcard, .tyear, .tsrc.made) { position: relative; }
 /* the strip scrolls sideways, which would cut off the snow on its cards: room above them instead */
 .winter .film { padding-top: 34px; margin-top: 10px; }
-/* the links at the foot of a card stand on its drift, so they get a backing of the card's colour */
-.winter .pfoot .plink { background: color-mix(in srgb, var(--bg, #0b0b0c) 84%, transparent); box-shadow: 0 2px 10px rgba(6, 16, 32, 0.18); }
-.winter .pfoot .plink:hover { background: color-mix(in srgb, var(--bg, #0b0b0c) 96%, transparent); }
+
 /* snow on the letters of the big headings, drawn on a canvas over them */
 :where(.winter) :where(.hero h1, .free h2, .inside h2, .also h2) { position: relative; }
 .hsnow { position: absolute; z-index: 1; pointer-events: none; }

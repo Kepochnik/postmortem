@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { challengeCode, fighterOf, readChallenge } from './challenge.ts';
 import { buildRecap } from './stats.ts';
 import { demoDataset } from './demo.ts';
-import { battle } from './fun.ts';
+import { battle } from './battle.ts';
 
 test('a challenge survives the trip through a link', () => {
   const r = buildRecap(demoDataset('alice', 2026, Date.UTC(2026, 11, 9)));
@@ -14,8 +14,7 @@ test('a challenge survives the trip through a link', () => {
   assert.equal(c.p, r.posts);
   assert.equal(c.t, r.archetype.name);
   const res = battle(r, fighterOf(c));
-  // the same numbers draw every round, except likes per post, which the link rounds to one decimal
-  assert.ok(res.rounds.every((x) => x.win === 'tie' || x.name === 'Likes per post'));
+  assert.ok(res.rounds.every((x) => x.win === 'tie')); // the same numbers draw every round
 });
 
 test('a broken or forged link is turned away', () => {

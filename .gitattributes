@@ -1,2 +1,7 @@
 # The same line ends everywhere, or a build on Windows and one on Linux would differ by them.
 * text=auto eol=lf
+*.webp binary
+*.png binary
+*.jpg binary
+*.woff binary
+*.woff2 binary

@@ -20,8 +20,9 @@ const AI =
 
 export const num = (n: number): string => {
   const a = Math.abs(n);
-  if (a >= 1e9) return trim(n / 1e9) + 'B';
-  if (a >= 1e6) return trim(n / 1e6) + 'M';
+  // (999,950 is 1M and not 1000K)
+  if (a >= 999.5e6) return trim(n / 1e9) + 'B';
+  if (a >= 999.5e3) return trim(n / 1e6) + 'M';
   if (a >= 1e4) return trim(n / 1e3) + 'K';
   return Math.round(n).toLocaleString('en-US');
 };
@@ -217,7 +218,8 @@ export function buildRecap(data: Dataset, tzOffset = 0, ai: AiTake | null = null
   if (flavor === 'crypto') {
     flavorFacts.push({ label: 'posts about crypto', value: Math.round(cryptoShare * 100) + '%' });
     flavorFacts.push({ label: 'times you opened with gm', value: num(gm) });
-    flavorFacts.push({ label: 'different tickers named', value: num(new Set(cash).size) });
+    const named = new Set(cash).size;
+    flavorFacts.push({ label: named === 1 ? 'ticker named' : 'different tickers named', value: num(named) });
     if (cashtags[0]) flavorFacts.push({ label: 'most shilled ticker', value: cashtags[0].tag });
   } else if (flavor === 'ai') {
     const said = (re: RegExp) => tweets.filter((t) => re.test(t.text)).length;
