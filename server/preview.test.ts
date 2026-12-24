@@ -32,12 +32,14 @@ after(async () => {
 const get = (p: string, more: RequestInit = {}) => fetch(at + p, { headers: { 'user-agent': 'Twitterbot/1.0', 'accept-encoding': 'identity' }, ...more });
 const tagsOf = (html: string) => (name: string) => [...html.matchAll(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`, 'g'))].map((m) => m[1]);
 
-test('the home page can go out with the year in its address, as a page of its own', async () => {
+test('the home page can go out under its other addresses, each a page of its own', async () => {
   const home = await (await get('/')).text();
-  const year = await (await get('/2026')).text();
-  for (const html of [home, year]) for (const where of ['og', 'twitter']) assert.deepEqual(tagsOf(html)(where + ':image'), [`${SITE}/og/home.png`]);
-  assert.deepEqual(tagsOf(year)('og:url'), [`${SITE}/2026`]);
-  assert.equal(year.replace(`"${SITE}/2026"`, `"${SITE}/"`), home); // and nothing else is different
+  for (const where of ['og', 'twitter']) assert.deepEqual(tagsOf(home)(where + ':image'), [`${SITE}/og/home.png`]);
+  for (const at of ['/2026', '/2026/x']) {
+    const html = await (await get(at)).text();
+    assert.deepEqual(tagsOf(html)('og:url'), [SITE + at]);
+    assert.equal(html.replace(`"${SITE}${at}"`, `"${SITE}/"`), home, at); // and nothing else is different
+  }
 });
 
 test('a challenge page names whoever sent it, and its picture', async () => {
@@ -84,7 +86,7 @@ test('robots.txt lets a crawler to both', async () => {
 });
 
 test('every answer names its length', async () => {
-  for (const p of ['/', '/2026', '/battle', '/c/' + code, `/og/c/${code}.png`, '/robots.txt', '/healthz', '/api/config', '/api/nothing', '/og/c/broken.png', `/api/remind.ics?at=${Date.now() + 3_600_000}`]) {
+  for (const p of ['/', '/2026/x', '/battle', '/c/' + code, `/og/c/${code}.png`, '/robots.txt', '/healthz', '/api/config', '/api/nothing', '/og/c/broken.png', `/api/remind.ics?at=${Date.now() + 3_600_000}`]) {
     const whole = await get(p);
     const size = (await whole.arrayBuffer()).byteLength;
     assert.ok(size > 0, p);

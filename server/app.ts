@@ -290,9 +290,10 @@ function withHead(html: string, h: Head): string {
   put(/((?:property|name)="(?:og|twitter):image" content=")[^"]*/g, h.picture);
   return html;
 }
-// The home page once more, at /2026. X keeps the picture it took from an address for about a week, so while it
-// still shows the old one for the bare address, a link with the year in it shows the new one.
-export const yearPage = (html: string, origin: string) => withHead(html, { url: `${origin}/${cfg.year}` });
+// The home page has other addresses too. X keeps what it made of an address for about a week, be it the picture
+// of an older look or no picture at all, so a link to the site can go out under one X has not read yet.
+export const homes = [`${cfg.year}`, `${cfg.year}/x`];
+export const homePage = (html: string, origin: string, at: string) => withHead(html, { url: `${origin}/${at}` });
 export const toolPage = (html: string, origin: string, id?: string) => {
   const t = toolOf(id);
   return withHead(html, { title: toolTitle(t), about: t.about, url: `${origin}/tools/${t.id}`, picture: `${origin}/og/tools/${t.id}.png` });
@@ -328,7 +329,7 @@ async function page(req: IncomingMessage, res: ServerResponse, pathname: string,
   if (parts[0] === 'tools') html = toolPage(html, origin, parts[1]);
   else if (parts[0] === 'battle') html = battlePage(html, origin);
   else if (ch) html = challengePage(html, origin, ch, tail);
-  else if (parts.length === 1 && /^20\d\d$/.test(parts[0])) html = yearPage(html, origin);
+  else if (homes.includes(parts.join('/'))) html = homePage(html, origin, parts.join('/'));
   else if (parts[0] === 'vs' && HANDLE.test(parts[1] ?? '') && HANDLE.test(parts[2] ?? '')) html = withHead(html, { title: `@${parts[1]} vs @${parts[2]} · Postmortem ${cfg.year}` });
   else if (parts.length === 1 && parts[0] !== 'me' && HANDLE.test(parts[0])) html = withHead(html, { title: `@${parts[0]} · Postmortem ${cfg.year}` });
   // A challenge's page is the same for everyone, and the CDN drops its copies on every deploy: whoever comes

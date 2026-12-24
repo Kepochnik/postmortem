@@ -117,7 +117,7 @@ const config = {
     { src: `/tools/(${TOOLS.map((t) => t.id).join('|')})/?`, dest: '/tools/$1.html' },
     { src: '/tools/?', dest: `/tools/${TOOLS[0].id}.html` },
     { src: '/battle/?', dest: '/battle.html' },
-    { src: '/20\\d\\d/?', dest: `/${app.cfg.year}.html` },
+    ...app.homes.map((at) => ({ src: `/${at}/?`, dest: `/${at}.html` })),
     { handle: 'filesystem' },
     { src: '/(api|og|auth)/(.*)', dest: '/fn' },
     { src: '/c/[^/]+/?', dest: '/fn' },

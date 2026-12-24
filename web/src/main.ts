@@ -71,7 +71,7 @@ async function route() {
   if (dbg && HANDLE.test(dbg)) return sheetPage(dbg);
   if (q.get('guide')) return guideSheet(app, q, guideSite());
   if (parts[0] === 'vs' && HANDLE.test(parts[1] ?? '') && HANDLE.test(parts[2] ?? '')) return battlePage(parts[1], parts[2]);
-  if (parts.length === 1 && /^20\d\d$/.test(parts[0])) return landing(); // the home page's address with the year (yearPage in server/app.ts)
+  if (/^20\d\d$/.test(parts[0])) return landing(); // the home page's other addresses (homes in server/app.ts)
   if (parts.length === 1 && HANDLE.test(parts[0])) return recapPage(parts[0]);
   landing();
 }
