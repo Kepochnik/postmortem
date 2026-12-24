@@ -4,7 +4,7 @@ import type { Recap, SiteConfig } from '../../shared/types.ts';
 import { MONTHS, WEEKDAYS, dayToDate, hourLabel, num } from '../../shared/stats.ts';
 import { topDays } from '../../shared/analytics.ts';
 import { care, flake9, rowSize, seeded, times } from './cards.ts';
-import { type Ctx2, INK, RED, SNOW, WHITE, fade, fitSize, makePortrait, rect, text, widthOf } from './kit.ts';
+import { type Ctx2, INK, RED, SNOW, WHITE, aroundWords, fade, fitSize, makePortrait, rect, text, widthOf } from './kit.ts';
 import { STILL, flakes, hashOf } from './snow.ts';
 import { type Yarn, art, backdrop, drawFoil, firework, foilRow, foilWidth, globe, ground, hookOf, knit, metaOf, ornament, pixels, put, roundFace } from './art.ts';
 
@@ -578,20 +578,22 @@ function drawCircle(p: Page) {
 
 export function drawFinale(c: Ctx2, kind: FinaleKind, wide: boolean, r: Recap, cfg: SiteConfig, portrait: Portrait, who?: Who) {
   const { w: W, h: H } = sizeOf(wide);
-  c.save();
   const letters = new Map<string, HTMLCanvasElement>();
   const letter = (h: string) => {
     let q = letters.get(h);
     if (!q) letters.set(h, (q = makePortrait(null, h[0] || '?', 200)()));
     return q;
   };
-  const p: Page = { c, wide, W, H, r, cfg, face: portrait, who: who ?? letter, title: titleOf(r) };
-  if (kind === 'globe') drawGlobe(p);
-  else if (kind === 'sweater') drawSweater(p);
-  else if (kind === 'sky') drawSky(p);
-  else if (kind === 'label') drawLabel(p);
-  else if (kind === 'circle' && r.people.length >= 4) drawCircle(p);
-  else drawBalloons(p);
-  c.restore();
+  aroundWords(c, (on) => {
+    const p: Page = { c: on, wide, W, H, r, cfg, face: portrait, who: who ?? letter, title: titleOf(r) };
+    on.save();
+    if (kind === 'globe') drawGlobe(p);
+    else if (kind === 'sweater') drawSweater(p);
+    else if (kind === 'sky') drawSky(p);
+    else if (kind === 'label') drawLabel(p);
+    else if (kind === 'circle' && r.people.length >= 4) drawCircle(p);
+    else drawBalloons(p);
+    on.restore();
+  });
 }
 

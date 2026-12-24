@@ -4,7 +4,7 @@ import type { Recap, TopPost } from '../../shared/types.ts';
 import { MON, MONTHS, WEEKDAYS, clockLabel, dayToDate, hourLabel, num } from '../../shared/stats.ts';
 import {
   type Ctx2, FINAL, FONT, H, INK, type K, RED, type Seg, T, type Theme, W, WHITE,
-  cleanPost, clamp, counted, disc, fade, fitPara, outBack, outCubic, outExpo, para, pop, prog, rect, rise, rr, say, sayHeight, short, text, widthOf,
+  aroundWords, cleanPost, clamp, counted, disc, fade, fitPara, outBack, outCubic, outExpo, para, pop, prog, rect, rise, rr, say, sayHeight, short, text, widthOf,
 } from './kit.ts';
 import { type PostBox, drawPost as drawAs, postBox } from './post.ts';
 import { STILL, flakes, hashOf } from './snow.ts';
@@ -1408,7 +1408,11 @@ export function buildCards(r: Recap): Card[] {
     },
   });
 
-  return cards;
+  // the snow on a card falls while the card plays; a still of it keeps the flakes off the words
+  return cards.map((card) => ({
+    ...card,
+    draw: (k: K) => (k.snowT === undefined ? aroundWords(k.c, (c) => card.draw(c === k.c ? k : { ...k, c, hits: [] })) : card.draw(k)),
+  }));
 }
 
 // An icicle in red.

@@ -1,7 +1,7 @@
 // Real things for the cards: foil balloons, ornaments, a snow globe, knitwear, snow. They were shot in a
 // studio of our own (the scripts are in /art) and are put together here out of the numbers of a report.
 import { META } from './art/meta.ts';
-import { type Ctx2, FONT, INK, RED, WHITE, clamp, disc, fade, outBack, prog, text } from './kit.ts';
+import { type Ctx2, FONT, INK, RED, WHITE, clamp, disc, fade, onlyLooking, outBack, prog, text } from './kit.ts';
 
 // ---------- the pictures ----------
 const URLS = import.meta.glob('./art/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -602,7 +602,7 @@ function spark(c: Ctx2, x: number, y: number, r: number, rgb: string, al: number
 // A firework the way a camera with an open shutter sees it: a trail for every ray, bent a little by its
 // own weight, brightest at the tip. p: how far it has opened, t: seconds, for the glitter.
 export function firework(c: Ctx2, cx: number, cy: number, R: number, rays: Ray[], p: number, t: number, full = 5) {
-  if (p <= 0) return;
+  if (p <= 0 || onlyLooking()) return;
   const b = burstOf(rays, R, full);
   const base = c.globalAlpha;
   c.save();

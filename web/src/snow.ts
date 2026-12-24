@@ -2,6 +2,7 @@
 // buttons, cards and the big letters. (The things on the cards were shot with snow on them, see art.ts.)
 // It is on from the first of December to the fifteenth of January; ?snow=1 or ?snow=0 in the
 // address forces it either way, to look at it out of season.
+import { onWords } from './kit.ts';
 
 const forced = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('snow');
 const today = new Date();
@@ -381,6 +382,7 @@ export function flakes(c: Ctx2, w: number, h: number, t: number, seed = 1, densi
     const y = ((((f.y + f.v * t) % fy) + fy) % fy) - m;
     const xr = f.x + Math.sin(t * f.f + f.p) * f.amp + t * f.v * 0.12;
     const x = (((xr % fx) + fx) % fx) - m;
+    if (onWords(x, y, m / 4)) continue;
     c.globalAlpha = a0 * f.a;
     if (f.kind === 2) {
       c.save();

@@ -34,8 +34,10 @@ def put(im, name, x, y, s, ax=None, ay=None, alpha=1.0):
     im.alpha_composite(lay)
 
 
-# The dark field with the light of a studio on it, a little grain against stripes, and falling snow.
-def field(cx=0.5, cy=0.3, snow=90):
+# The dark field with the light of a studio on it, a little grain against stripes, and falling snow. `words`
+# are the places og.ts writes on, as x0, y0, x1, y1: a flake beside a letter reads as an accent, so none
+# falls there.
+def field(cx=0.5, cy=0.3, snow=90, words=()):
     y, x = np.mgrid[0:H, 0:W].astype(np.float32)
     d = np.hypot(x - W * cx, y - H * cy) / (math.hypot(W, H) * 0.62)
     a = np.interp(d, [0, 0.55, 1], [0.085, 0.02, 0])
@@ -48,7 +50,10 @@ def field(cx=0.5, cy=0.3, snow=90):
     for _ in range(snow):
         fx, fy = rng.uniform(0, W * 3), rng.uniform(0, H * 3)
         r = rng.choice([3, 4, 5, 7, 11], p=[0.34, 0.3, 0.2, 0.12, 0.04])
-        dr.ellipse([fx - r, fy - r, fx + r, fy + r], fill=int(rng.uniform(90, 215)))
+        light = int(rng.uniform(90, 215))
+        if any(x0 * 3 - r < fx < x1 * 3 + r and y0 * 3 - r < fy < y1 * 3 + r for x0, y0, x1, y1 in words):
+            continue
+        dr.ellipse([fx - r, fy - r, fx + r, fy + r], fill=light)
     flakes = Image.new('RGBA', (W, H), (255, 255, 255, 0))
     flakes.putalpha(big.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.5)))
     im.alpha_composite(flakes)
@@ -98,7 +103,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     R, CY = 132, 222
     # a challenge: the face goes on the left ball, and the glass over it is laid on afterwards
-    im = field(0.5, 0.26)
+    numbers = [(x - 145, 434, x + 145, 562) for x in (236, 600, 964)]
+    im = field(0.5, 0.26, words=[(362, 86, 842, 326), (20, 360, 452, 424), (876, 354, 1052, 430), *numbers])
     ball(im, 'red', 236, CY, R)
     ball(im, 'black', 964, CY, R)
     foil(im, 'silver-aska', 964, CY + R * 0.52, R * 1.06)
@@ -109,7 +115,7 @@ def main():
     gloss(lay, 236, CY, R)
     lay.crop((x0, y0, x0 + w, y0 + h)).save(os.path.join(OUT, 'glass.png'), optimize=True)
     # the page of the battles: anybody against anybody
-    im = field(0.5, 0.26)
+    im = field(0.5, 0.26, words=[(48, 346, 1154, 466), (262, 466, 938, 522)])
     ball(im, 'red', 214, 196, 118)
     foil(im, 'red-aska', 214, 196 + 118 * 0.52, 118 * 1.06)
     ball(im, 'black', 986, 196, 118)
@@ -122,7 +128,7 @@ def main():
     drift(im)
     save(im, 'battle')
     # the site itself: the field, the digits its year is made of, and the snow they stand in
-    save(field(0.74, 0.4), 'field')
+    save(field(0.74, 0.4, words=[(46, 64, 556, 200), (46, 186, 332, 312), (46, 290, 580, 406), (46, 424, 588, 524)]), 'field')
     lay = Image.new('RGBA', (W, H))
     drift(lay)
     lay.crop((0, H - 150, W, H)).save(os.path.join(OUT, 'drift.png'), optimize=True)

@@ -117,6 +117,65 @@ const plain = (c: Ctx2) => {
   (c as any).wordSpacing = '0px';
 };
 
+// ---------- the words and the snow ----------
+// A flake standing still beside a letter reads as a speck, or as an accent over it. So a still is drawn twice:
+// on a scrap of canvas, to learn where its words are, and then for good without the flakes at those places.
+// Snow that moves passes behind the words as it is.
+interface Spot {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+let finding: Spot[] | null = null;
+let words: Spot[] = [];
+let scrap: Ctx2 | null = null;
+
+// A place no flake may stand in: around words, or a whole row of a table.
+export function noSnow(c: Ctx2, x0: number, y0: number, x1: number, y1: number) {
+  if (!finding) return;
+  const t = c.getTransform();
+  const at = [x0, x1].flatMap((x) => [y0, y1].map((y) => [t.a * x + t.c * y + t.e, t.b * x + t.d * y + t.f]));
+  const xs = at.map((q) => q[0]);
+  const ys = at.map((q) => q[1]);
+  finding.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+}
+// (called with the font of the words still set; more room at the sides, where a flake would pass for a full stop)
+function wrote(c: Ctx2, s: string, x: number, y: number, size: number) {
+  if (!finding) return;
+  const m = c.measureText(s);
+  const air = 8 + size * 0.1;
+  const side = Math.min(80, 14 + size * 0.6);
+  noSnow(c, x - m.actualBoundingBoxLeft - side, y - m.actualBoundingBoxAscent - air, x + m.actualBoundingBoxRight + side, y + m.actualBoundingBoxDescent + air);
+}
+export const onWords = (x: number, y: number, r: number) => words.some((q) => x > q.x0 - r && x < q.x1 + r && y > q.y0 - r && y < q.y1 + r);
+// The first of the two passes, for things that take long to draw and have no words on them.
+export const onlyLooking = () => finding !== null;
+
+export function aroundWords(c: Ctx2, paint: (c: Ctx2) => void) {
+  if (!scrap) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    scrap = cv.getContext('2d')!;
+  }
+  // (the last card has a share picture on it, so one still can be drawn in the middle of another)
+  const before: [Spot[] | null, Spot[]] = [finding, words];
+  const found: Spot[] = [];
+  scrap.save();
+  try {
+    scrap.setTransform(1, 0, 0, 1, 0, 0);
+    finding = found;
+    words = [];
+    paint(scrap);
+    finding = null;
+    words = found;
+    paint(c);
+  } finally {
+    scrap.restore();
+    [finding, words] = before;
+  }
+}
+
 // Draws one line; returns the size it ended up with.
 export function text(c: Ctx2, s: string, x: number, y: number, o: TextOpt): number {
   let size = o.size;
@@ -131,7 +190,9 @@ export function text(c: Ctx2, s: string, x: number, y: number, o: TextOpt): numb
   c.fillStyle = o.color ?? INK;
   c.textAlign = o.align ?? 'left';
   c.textBaseline = 'alphabetic';
-  c.fillText(s, x, o.top ? y + size * CAP : y);
+  const base = o.top ? y + size * CAP : y;
+  c.fillText(s, x, base);
+  wrote(c, s, x, base, size);
   plain(c);
   return size;
 }
@@ -217,6 +278,7 @@ export function say(c: Ctx2, segs: Seg[], x: number, y: number, maxW: number, o:
     for (const w of ln) {
       c.fillStyle = w.color ?? o.color ?? INK;
       c.fillText(w.w, x + off + w.x, y + o.size * CAP + i * lh);
+      wrote(c, w.w, x + off + w.x, y + o.size * CAP + i * lh, o.size);
     }
   });
   plain(c);

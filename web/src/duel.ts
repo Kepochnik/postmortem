@@ -4,7 +4,7 @@
 import type { Battle, Fighter, SiteConfig } from '../../shared/types.ts';
 import type { Place } from '../../shared/battle.ts';
 import { num } from '../../shared/stats.ts';
-import { BEAT, type Ctx2, FINAL, INK, RED, WHITE, clamp, fade, outBack, outExpo, prog, text } from './kit.ts';
+import { BEAT, type Ctx2, FINAL, INK, RED, WHITE, aroundWords, clamp, fade, noSnow, outBack, outExpo, prog, text } from './kit.ts';
 import type { Chime } from './music.ts';
 import { STILL, flakes } from './snow.ts';
 import { backdrop, drawFoil, firework, foilRow, ground, hookOf, knit, metaOf, ornament, put, roundFace } from './art.ts';
@@ -124,6 +124,7 @@ function rounds(c: Ctx2, res: Battle, cells: { x: number; y: number; w: number }
     text(c, r.name, q.x + q.w / 2, y - size * 0.03, { size, weight: 600, color: fade(WHITE, 0.82), align: 'center', maxW: q.w * 0.56 });
     // pulled from the middle to where it belongs, with a tug
     const pull = outBack(prog(t, at, 0.5));
+    noSnow(c, q.x, q.y - 10, q.x + q.w, y + size * 0.36 + h + 6);
     const share = clamp(r.va / (r.va + r.vb), 0.05, 0.95);
     rope(c, q.x, y + size * 0.36, q.w, h, clamp(0.5 + (share - 0.5) * pull, 0.03, 0.97));
     c.restore();
@@ -145,6 +146,10 @@ function tally(res: Battle, side: 'a' | 'b', t: number): [number, number] {
 }
 
 export function drawBattle(c: Ctx2, wide: boolean, d: Duel, cfg: SiteConfig, s: Show = {}) {
+  if (s.snow === undefined) aroundWords(c, (on) => battlePicture(on, wide, d, cfg, s));
+  else battlePicture(c, wide, d, cfg, s);
+}
+function battlePicture(c: Ctx2, wide: boolean, d: Duel, cfg: SiteConfig, s: Show) {
   const { w: W, h: H } = sizeOf(wide);
   const t = s.t ?? FINAL;
   const { a, b, res } = d;
@@ -258,7 +263,8 @@ const SPARKS = Array.from({ length: 34 }, (_, i) => {
 
 // ---------- the cup ----------
 export type Entry = Place & { pic: Portrait; mine?: boolean };
-export function drawCup(c: Ctx2, wide: boolean, title: string, list: Entry[], cfg: SiteConfig) {
+export const drawCup = (c: Ctx2, wide: boolean, title: string, list: Entry[], cfg: SiteConfig) => aroundWords(c, (on) => cupPicture(on, wide, title, list, cfg));
+function cupPicture(c: Ctx2, wide: boolean, title: string, list: Entry[], cfg: SiteConfig) {
   const { w: W, h: H } = sizeOf(wide);
   const n = list.length;
   const s: Show = {};
@@ -292,6 +298,7 @@ export function drawCup(c: Ctx2, wide: boolean, title: string, list: Entry[], cf
     const fr = h * 0.36;
     const ts = h * 0.5;
     const cy = y + h / 2;
+    noSnow(c, x, y, x + w, y + h);
     text(c, String(i + 1), x, cy + ts * 0.34, { size: ts, weight: 800, color: fade(WHITE, 0.55), track: 0 });
     roundFace(c, p.pic(), x + h * 0.95 + fr, cy, fr, 0.2);
     text(c, '@' + p.f.user.handle, x + h * 0.95 + fr * 2 + 20, cy + ts * 0.35, { size: ts, weight: 800, color: p.mine ? RED : WHITE, maxW: w - h * 0.95 - fr * 2 - 20 - 270 });
