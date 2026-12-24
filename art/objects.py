@@ -412,6 +412,13 @@ def snowball(r, at, seed, mat):
 GLOBE = {'r': 1.0, 'head': (0.0, -0.06, 0.345), 'hr': 0.272}
 
 
+def unseen_lamps():
+    # The lamps go on lighting things but no longer show in what is polished.
+    for ob in bpy.data.objects:
+        if ob.type == 'LIGHT':
+            ob.visible_glossy = False
+
+
 def globe(layer):
     # back: the stand, the snow inside, the body. front: the hat, the scarf's knot, the glass and
     # the snow on top. Between the two the card draws the person's picture as the head.
@@ -421,23 +428,20 @@ def globe(layer):
     snow = L.snow_mat()
     red, silver, black = L.red_foil(), L.silver(), L.black()
     stand, inside, front = [], [], []
-    # the stand
-    stand += [lathe([(0.0, -1.56), (0.90, -1.56), (0.925, -1.53), (0.925, -1.44), (0.90, -1.415), (0.84, -1.40), (0.775, -1.16), (0.735, -0.88), (0.735, -0.80), (0.72, -0.76), (0.66, -0.75), (0.0, -0.75)], mat=lacquer((0.006, 0.006, 0.007), 0.1))]
-    stand += [torus(0.725, 0.034, at=(0, 0, -0.765), mat=silver), torus(0.915, 0.026, at=(0, 0, -1.485), mat=silver)]
-    # snow inside, a low hill
-    hill = []
-    R = 0.955
-    for i in range(41):
-        t = i / 40
-        ang = t * math.pi / 2
-        hill.append((0.80 * math.sin(ang), -0.49 - 0.085 * (1 - math.cos(ang))))
-    hill += [(0.775, -0.63), (0.735, -0.68), (0.69, -0.725), (0.0, -0.74)]
+    # the stand: one smooth line from the collar, which holds the glass, down to the foot
+    wall = [(0.722 + 0.128 * (i / 32) ** 2.3, -0.735 - 0.665 * i / 32) for i in range(33)]
+    foot = [(0.0, -1.56), (0.89, -1.56), (0.915, -1.552), (0.925, -1.535), (0.925, -1.455), (0.917, -1.434), (0.90, -1.422), (0.872, -1.412)]
+    stand += [lathe(foot + wall[::-1] + [(0.715, -0.728), (0.0, -0.728)], mat=lacquer((0.006, 0.006, 0.007), 0.12))]
+    stand += [torus(0.724, 0.036, at=(0, 0, -0.722), mat=silver), torus(0.915, 0.026, at=(0, 0, -1.485), mat=silver)]
+    # snow inside: a low hill that lies against the glass
+    hill = [(0.735 * i / 30, -0.505 - 0.075 * (i / 30) ** 2.2) for i in range(31)]
+    hill += [(0.752, -0.586), (0.764, -0.595), (0.770, -0.607), (0.767, -0.622), (0.748, -0.645), (0.722, -0.672), (0.690, -0.702), (0.655, -0.735), (0.0, -0.75)]
     h = lathe(hill, mat=snow, seg=128)
     d = h.modifiers.new('d', 'DISPLACE')
     tx = bpy.data.textures.new('n', 'CLOUDS')
     tx.noise_scale = 0.35
     d.texture = tx
-    d.strength = 0.035
+    d.strength = 0.025
     d.texture_coords = 'GLOBAL'
     inside.append(h)
     # the body: one big ball, one smaller
@@ -451,8 +455,10 @@ def globe(layer):
     inside.append(tube([(0.52, -0.055, 0.285), (0.60, -0.08, 0.27), (0.68, -0.1, 0.29)], 0.011, wood))
     inside.append(tube([(-0.20, 0, 0.08), (-0.35, -0.02, 0.10), (-0.52, -0.05, 0.16), (-0.66, -0.06, 0.28)], 0.0155, wood))
     inside.append(tube([(-0.55, -0.05, 0.175), (-0.64, -0.07, 0.15), (-0.71, -0.08, 0.17)], 0.011, wood))
+    for o in inside[-4:]:
+        o.visible_shadow = False  # a twig throws a dark notch on the edge of the hill
     # the scarf goes in front of the head's chin
-    wool, _ = L.principled('wool', Base_Color=(0.85, 0.032, 0.012), Roughness=0.8, Sheen_Weight=0.4)
+    wool, _ = L.principled('wool', Base_Color=(0.62, 0.014, 0.006), Roughness=0.8, Sheen_Weight=0.1)
     front.append(torus(0.185, 0.06, at=(0, -0.02, 0.112), rot=(math.radians(8), 0, 0), mat=wool))
     tail = box(0.1, 0.034, 0.28, at=(0.105, -0.252, -0.05), bevel=0.013, mat=wool, rot=(math.radians(-7), math.radians(-9), 0))
     front.append(tail)
@@ -472,7 +478,13 @@ def globe(layer):
             o.visible_shadow = False
             o.visible_glossy = False
             o.visible_diffuse = False
-        L.soft_lights(high=0.72, key=420)
+        L.lights(0.06, 0.72, 420, 240, panels=False)
+        L.area((0.0, -7.0, -2.4), (0, 0, -0.4), 4.5, 170)
+        unseen_lamps()
+        # a light down each side of the stand, from a little behind it: its middle is for the name
+        L.card((-5.6, 3.2, -0.9), (0, 0, -1.1), 1.6, 7.0, 3.4, soft=0.7)
+        L.card((5.6, 3.2, -0.9), (0, 0, -1.1), 0.9, 7.0, 2.4, soft=0.7)
+        L.card((-2.0, -4.0, 7.0), (0, 0, -1.0), 4.0, 1.6, 4.0, soft=0.6)
     elif layer == 'hat':
         glass.hide_render = True
         for o in stand + inside:
@@ -487,11 +499,18 @@ def globe(layer):
         sn = L.snow_on([g2], depth=0.1, cell=0.032, seed=21, reach=0.83, ragged=0.13)
         holdout(g2)
         L.soft_lights(high=0.72, key=420)
-    else:  # glass
-        for o in front + inside + stand:
+    else:  # glass: it stands in the collar, so the stand hides the foot of it
+        for o in front + inside:
             o.hide_render = True
+        for o in stand:
+            holdout(o)
+            o.visible_glossy = o.visible_diffuse = o.visible_shadow = False
         as_mirror([glass])
-        L.soft_lights(high=0.72, key=420)
+        L.lights(0.06, 0.72, 420, 240, panels=False)
+        unseen_lamps()
+        # a window high on the left, clear of the face, and a long light down the right side
+        L.card((-5.3, 1.9, 4.2), (0, 0, 0), 3.0, 4.2, 5.0, soft=0.25)
+        L.card((6.7, 2.0, 0.6), (0, 0, 0), 0.9, 6.4, 3.0, soft=0.8)
     c = spot(cam, pw, ph, (0, 0, 0))
     e = spot(cam, pw, ph, (1.0, 0, 0))
     hd = spot(cam, pw, ph, GLOBE['head'])

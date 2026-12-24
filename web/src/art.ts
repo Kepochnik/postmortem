@@ -308,8 +308,7 @@ export function globe(c: Ctx2, x: number, y: number, h: number, face: Pic, plate
   const X = (v: number) => x + (v - m.w / 2) * s;
   const Y = (v: number) => y - (m.h - v) * s;
   const lay = (name: string, shadow = 0) => put(c, name, x, y - h / 2, { s, shadow });
-  if (!lay('globe-back', 0.3)) disc(c, X(m.cx), Y(m.cy), m.r * s, fade(WHITE, 0.2), 4);
-  // snow in the air of the globe, behind the glass
+  // snow in the air of the globe, all of it behind the snowman, so none of it looks like a hole in him
   c.save();
   c.beginPath();
   c.arc(X(m.cx), Y(m.cy), m.r * s * 0.97, 0, Math.PI * 2);
@@ -324,6 +323,7 @@ export function globe(c: Ctx2, x: number, y: number, h: number, face: Pic, plate
     disc(c, X(m.cx) + fx * R, Y(m.cy) - R + fy * R * 1.62, R * (0.007 + ((i * 13) % 7) * 0.0016), fade(WHITE, 0.92));
   }
   c.restore();
+  if (!lay('globe-back', 0.3)) disc(c, X(m.cx), Y(m.cy), m.r * s, fade(WHITE, 0.2), 4);
   roundFace(c, face, X(m.hx), Y(m.hy), m.hr * s, 0.42);
   lay('globe-hat');
   lay('globe-glass');
