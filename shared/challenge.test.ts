@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { type Challenge, TITLES, challengeCode, codeOf, codesIn, fighterOf, readChallenge } from './challenge.ts';
+import { type Challenge, TITLES, challengeCode, codeOf, codesIn, fighterOf, ownChallenge, readChallenge } from './challenge.ts';
 import { buildRecap } from './stats.ts';
 import { demoDataset } from './demo.ts';
 import { battle } from './battle.ts';
@@ -67,6 +67,12 @@ test('the links of the first kind still open', () => {
   const found = codesIn(text);
   assert.deepEqual(found.codes.map((c) => readChallenge(c)!.h), ['bob_the_poster', 'alice']);
   assert.deepEqual(found.short, ['https://t.co/aB3dE']);
+});
+
+test('a site offers only the challenge of its own account, and only this year’s', () => {
+  const code = codeOf(bob);
+  for (const link of [code, ` ${code}\n`, `https://postmortem.example/c/${code}`, `postmortem.example/c/${code}/?2`]) assert.equal(ownChallenge(link, 'Bob_The_Poster', 2026), code, link);
+  for (const [link, handle, year] of [['', 'bob_the_poster', 2026], [code, 'alice', 2026], [code, 'bob_the_poster', 2027], [code.slice(0, -1), 'bob_the_poster', 2026]] as const) assert.equal(ownChallenge(link, handle, year), '');
 });
 
 test('a broken or forged link is turned away', () => {

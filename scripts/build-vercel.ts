@@ -5,7 +5,8 @@
 //
 //   PUBLIC_URL=https://xpostmortem.vercel.app node scripts/build-vercel.ts
 //
-// Settings that may come from .env: PROMO_HANDLE, REPO_URL, YEAR, SHOWCASE_TZ and the WALLET_* addresses.
+// Settings that may come from .env: PROMO_HANDLE, PROMO_CHALLENGE, REPO_URL, YEAR, SHOWCASE_TZ and the WALLET_*
+// addresses.
 // Nothing else is read from it: no key ever lands in the output.
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -20,7 +21,7 @@ const staticDir = path.join(out, 'static');
 
 const site = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 if (!/^https:\/\/[a-z0-9.-]+$/i.test(site)) throw new Error('Set PUBLIC_URL to the site address, like https://xpostmortem.vercel.app');
-const SETTINGS = ['PROMO_HANDLE', 'REPO_URL', 'YEAR', 'SHOWCASE_TZ', 'WALLET_EVM', 'WALLET_SOL', 'WALLET_BTC', 'WALLET_TON'];
+const SETTINGS = ['PROMO_HANDLE', 'PROMO_CHALLENGE', 'REPO_URL', 'YEAR', 'SHOWCASE_TZ', 'WALLET_EVM', 'WALLET_SOL', 'WALLET_BTC', 'WALLET_TON'];
 const fromFile = existsSync(path.join(root, '.env')) ? parseEnv(await readFile(path.join(root, '.env'), 'utf8')) : {};
 const settings: Record<string, string> = { PUBLIC_URL: site };
 for (const k of SETTINGS) {

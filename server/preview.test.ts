@@ -18,7 +18,7 @@ before(async () => {
   // a folder of its own with the page's template: the site need not be built, and nothing of it is touched
   dir = await mkdtemp(path.join(tmpdir(), 'postmortem-'));
   await writeFile(path.join(dir, 'index.html'), await readFile(new URL('../web/index.html', import.meta.url), 'utf8'));
-  Object.assign(process.env, { WEB_DIST: dir, DATA_DIR: dir, PUBLIC_URL: SITE, YEAR: '2026' });
+  Object.assign(process.env, { WEB_DIST: dir, DATA_DIR: dir, PUBLIC_URL: SITE, YEAR: '2026', PROMO_HANDLE: 'bob_the_poster', PROMO_CHALLENGE: `${SITE}/c/${code}` });
   const { handle } = await import('./app.ts');
   server = createServer(handle);
   await new Promise<void>((up) => server.listen(0, '127.0.0.1', up));
@@ -78,6 +78,11 @@ test('the pictures in them are there, and the home page’s also under its old n
     }),
   );
   assert.ok(pictures[1].equals(pictures[2]));
+});
+
+test('the pages are told whose challenge to offer', async () => {
+  const told = (await (await get('/api/config')).json()) as { promo: string; challenge: string };
+  assert.deepEqual([told.promo, told.challenge], ['bob_the_poster', code]);
 });
 
 test('robots.txt lets a crawler to both', async () => {

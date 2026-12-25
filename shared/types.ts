@@ -217,6 +217,7 @@ export interface Battle {
 export interface SiteConfig {
   year: number;
   promo: string; // X handle to promote, without @
+  challenge?: string; // the code of that account's challenge, which the page of the battles offers; empty for none
   repo?: string; // address of the site's code, linked from the pages; empty for no link
   host: string; // shown on images, may be empty
   demo: boolean;

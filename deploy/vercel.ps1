@@ -5,8 +5,8 @@
 #
 # Signing in happens in your browser: the script prints a Vercel link, you open it and confirm the code.
 # No password or token is typed here. -Site is the address printed on every picture and in the bookmark:
-# change it together with the project's domain on Vercel. From .env only PROMO_HANDLE, REPO_URL, YEAR,
-# SHOWCASE_TZ and the WALLET_* addresses are used.
+# change it together with the project's domain on Vercel. From .env only PROMO_HANDLE, PROMO_CHALLENGE,
+# REPO_URL, YEAR, SHOWCASE_TZ and the WALLET_* addresses are used.
 param(
   [string]$Site = 'https://xpostmortem.vercel.app',
   [string]$Project = 'xpostmortem'

@@ -9,6 +9,10 @@
 .agrid h1 em { color: var(--red); display: block; }
 .agrid .lede { margin-top: 26px; }
 .agrid .cta .btn { min-height: 60px; padding: 0 28px; font-size: 18px; }
+/* the maker as an opponent: the face, the handle and the numbers to beat */
+.agrid .cta .beat { gap: 12px; padding: 8px 28px 8px 10px; text-align: left; line-height: 1.2; }
+.beat .mk-av { width: 44px; height: 44px; color: var(--white); }
+.beat small { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0; }
 .agrid .hint { opacity: 1; }
 .agrid .hint .tlink { text-decoration: underline; text-underline-offset: 3px; }
 .aposter { display: block; padding: 0; border-radius: clamp(16px, 1.8vw, 28px); overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 40px 90px rgba(0, 0, 0, 0.5); transition: transform 0.4s var(--ease); }

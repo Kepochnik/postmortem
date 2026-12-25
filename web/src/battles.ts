@@ -141,6 +141,15 @@ export function challengeSheet(me: Me, cfg: SiteConfig, crowd = false) {
 }
 
 // ---------- the front page of the battles ----------
+// The maker's own year as an opponent, for whoever comes here without a friend's link. Someone with a report sees
+// it until that account stands in the table, which has a Battle button for everyone.
+function beatHtml(cfg: SiteConfig, me: Me | null): string {
+  const ch = readChallenge(cfg.challenge ?? '');
+  if (!ch || (me && [me.recap.user.handle, ...foes().map((x) => x.ch.h)].some((x) => same(x, ch.h)))) return '';
+  const numbers = [ch.v ? `${num(ch.v)} views` : '', `${num(ch.p)} posts`, ch.v ? '' : `${num(ch.l)} likes`].filter(Boolean).join(', ');
+  return `<a class="btn red beat" href="/c/${cfg.challenge}" data-nav><span class="mk-av" aria-hidden="true">${h(ch.h[0].toUpperCase())}<img src="/api/avatar/${ch.h.toLowerCase()}" alt="" data-face /></span><span>Beat @${h(ch.h)}<small>${numbers}</small></span></a>`;
+}
+
 export async function arenaPage(a: Arena) {
   const { cfg } = a;
   const app = document.getElementById('app')!;
@@ -148,6 +157,8 @@ export async function arenaPage(a: Arena) {
   await loadFonts();
   const me = await myself();
   if (!a.alive()) return;
+  const beat = beatHtml(cfg, me);
+  const first = beat ? 'ghost' : 'red'; // one red button is enough
   app.innerHTML = `<main class="arena">
     <section class="ahero">
       <header class="top">
@@ -163,10 +174,10 @@ export async function arenaPage(a: Arena) {
         <div>
           <h1>${me ? `Can they beat <em>your ${me.recap.year}?</em>` : `Whose ${cfg.year} <em>was bigger?</em>`}</h1>
           <p class="lede">${me ? 'Send your link, and whoever opens it goes seven rounds against you.' : 'Make your report, send a friend the link, and the two of you go seven rounds.'} Followers do not count, so a small account can take a big one.</p>
-          <div class="cta">${
+          <div class="cta">${beat}${
             me
-              ? '<button class="btn red" id="dare">Challenge a friend</button><button class="btn ghost" id="crowd">Open a cup for followers</button>'
-              : '<a class="btn red" href="/#free" data-nav>Get my report</a>'
+              ? `<button class="btn ${first}" id="dare">Challenge a friend</button><button class="btn ghost" id="crowd">Open a cup for followers</button>`
+              : `<a class="btn ${first}" href="/#free" data-nav>Get my report</a>`
           }</div>
           <p class="hint">${me ? '<button class="tlink" id="alink">Copy my link</button>' : 'It is free and takes about two minutes'}</p>
         </div>

@@ -191,6 +191,14 @@ export function readChallenge(code: string): Challenge | null {
   };
 }
 
+// The challenge a site is set up with: the link of its own account, whole or the code alone. Anything else is
+// nothing, so that a slip in the settings puts neither a stranger nor last year on the page.
+export function ownChallenge(link: string, handle: string, year: number): string {
+  const code = link.trim().replace(/^.*\/c\//, '').replace(/[/?#].*$/, '');
+  const ch = readChallenge(code);
+  return ch && ch.h.toLowerCase() === handle.toLowerCase() && ch.y === year ? code : '';
+}
+
 // The challenges in a text someone pasted: the codes in links to this site, and X's own short links, which
 // may lead to one.
 export function codesIn(text: string): { codes: string[]; short: string[] } {

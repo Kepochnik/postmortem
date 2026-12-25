@@ -7,7 +7,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AiTake, Dataset, SiteConfig } from '../shared/types.ts';
-import { type Challenge, codeOf, codesIn, readChallenge } from '../shared/challenge.ts';
+import { type Challenge, codeOf, codesIn, ownChallenge, readChallenge } from '../shared/challenge.ts';
 import { EMBED, OEMBED, embedToken, facesToFind, oembedName, parentFace } from '../shared/faces.ts';
 import { type PublicPost, T_CO, postFromOembed, withLinks } from '../shared/post.ts';
 import { TOOLS, toolOf, toolTitle } from '../shared/tools.ts';
@@ -30,6 +30,8 @@ export const cfg = {
   ai: !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN) && env.AI !== '0',
   aiModel: env.AI_MODEL || 'claude-opus-5-5',
   promo: (env.PROMO_HANDLE || 'kepochnik').replace(/^@/, ''),
+  // That account's challenge link: with it the page of the battles offers a battle against it.
+  challenge: env.PROMO_CHALLENGE || '',
   // Where the code can be read, linked from the site ('none' for no link).
   repo: env.REPO_URL || 'https://github.com/Kepochnik/postmortem',
   dataDir: path.resolve(env.DATA_DIR || path.join(root, 'data')),
@@ -290,8 +292,8 @@ function withHead(html: string, h: Head): string {
   put(/((?:property|name)="(?:og|twitter):image" content=")[^"]*/g, h.picture);
   return html;
 }
-// The home page has other addresses too. X keeps what it made of an address for about a week, be it the picture
-// of an older look or no picture at all, so a link to the site can go out under one X has not read yet.
+// The home page has other addresses too. X keeps the picture it took from an address for about a week, so after a
+// change of look a link to the site can go out under one X has not met. (/2026/x stands in a post and has to stay.)
 export const homes = [`${cfg.year}`, `${cfg.year}/x`];
 export const homePage = (html: string, origin: string, at: string) => withHead(html, { url: `${origin}/${at}` });
 export const toolPage = (html: string, origin: string, id?: string) => {
@@ -626,7 +628,7 @@ async function xCallback(req: IncomingMessage, res: ServerResponse, url: URL) {
 // ---------- answers the Vercel build also writes out as files ----------
 export function configBody(): SiteConfig {
   const host = URL.canParse(cfg.publicUrl) ? new URL(cfg.publicUrl).host : '';
-  return { year: cfg.year, promo: cfg.promo, repo: cfg.repo, host, demo, xLogin: !!(cfg.xClientId && cfg.xClientSecret), wallets };
+  return { year: cfg.year, promo: cfg.promo, challenge: ownChallenge(cfg.challenge, cfg.promo, cfg.year), repo: cfg.repo, host, demo, xLogin: !!(cfg.xClientId && cfg.xClientSecret), wallets };
 }
 export const wallBody = () => ({ opened, wall: wall.slice(0, 24) });
 

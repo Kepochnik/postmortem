@@ -98,6 +98,7 @@ Copy `.env.example` to `.env`. All of it is optional.
 |---|---|
 | `PUBLIC_URL` | The site's address; its host is printed on every picture and it goes into the bookmark |
 | `PROMO_HANDLE` | The X account on the pictures and on the Follow button |
+| `PROMO_CHALLENGE` | That account's challenge link; with it `/battle` offers a battle against the account |
 | `REPO_URL` | Where the code can be read, linked from the pages (`none` for no link) |
 | `WALLET_EVM`, `WALLET_SOL`, `WALLET_BTC`, `WALLET_TON` | Support wallets; with none set there is no Support button |
 | `YEAR` | The year of the reports, by default this one (in January still the last) |
